@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOYRE Business OS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#1b2637;font-family:system-ui,'Malgun Gothic',sans-serif}button{cursor:pointer;border:0;padding:10px 14px;background:#273b6b;color:white;border-radius:9px;font-weight:700}button:disabled{opacity:.5}.login{width:min(430px,calc(100vw - 32px));background:white;border-radius:20px;padding:36px;margin:10vh auto;box-shadow:0 13px 55px #16294a20}.brand{font-size:30px;letter-spacing:.15em;font-weight:900}.muted{color:#66758a;font-size:13px;line-height:1.7}label{font-size:13px;display:block;margin:16px 0 6px;font-weight:700}input{width:100%;border:1px solid #d7deeb;border-radius:9px;padding:12px;font-size:16px}#loginBtn{width:100%;margin-top:20px}.error{color:#b42949;font-size:13px}.ok{color:#aef1cb}.hidden{display:none!important}.head{background:#12203a;color:white;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;gap:12px;min-height:48px;font-size:12px;flex-wrap:wrap}.head button{background:#304568;font-size:11px;padding:8px 10px}.head .right{display:flex;gap:7px;flex-wrap:wrap}iframe{width:100%;height:calc(100vh - 52px);border:0;display:block}#message{padding:8px 12px;background:#ffeded;color:#922;display:none;font-size:12px}
+</style></head>
+<body>
+<section class="login" id="loginPanel"><div class="brand">MOYRE</div><div class="muted">BUSINESS OPERATING SYSTEM · CLOUD<br>대표와 팀장은 동일한 운영 원장을 사용합니다.</div><form id="loginForm"><label>아이디</label><input id="username" required autocomplete="username" placeholder="owner 또는 manager"><label>비밀번호</label><input id="password" type="password" required autocomplete="current-password"><button type="submit" id="loginBtn">로그인</button></form><p id="error" class="error"></p><p class="muted">안전한 비밀번호로 로그인하세요. 저장된 급여·원가·재고는 두 계정 모두 조회할 수 있습니다.</p></section>
+<section id="appPanel" class="hidden"><div class="head"><div><strong>MOYRE CLOUD</strong> · <span id="role"></span>　<span id="status">연결 중...</span></div><div class="right"><button id="backupBtn">Drive 백업</button><button id="importBtn">기존 JSON 가져오기</button><input type="file" class="hidden" id="importFile" accept=".json,application/json"><button id="reloadBtn">최신 데이터 불러오기</button><button id="logoutBtn">로그아웃</button></div></div><div id="message"></div><iframe title="MOYRE Business Dashboard" id="dashboard" sandbox="allow-scripts allow-forms allow-downloads allow-modals"></iframe></section>
+<script>
+const GAS_URL='https://script.google.com/macros/s/AKfycbzrhCJ_ICw6_8txxxkg59QR-jJs5X5EBPggIrOdu-TA7x9WvLe4hkDoa6676hHjeGOsnw/exec';
+let DASHBOARD_B64=null;
+const $=id=>document.getElementById(id);
+const run=async(fn,...args)=>{
+ const res=await fetch(GAS_URL,{
+  method:'POST',
+  mode:'cors',
+  credentials:'omit',
+  headers:{'Content-Type':'text/plain;charset=utf-8'},
+  body:JSON.stringify({fn,args})
+ });
+ const json=await res.json();
+ if(!json.ok)throw new Error(json.error||'서버 오류가 발생했습니다.');
+ return json.result;
+};
+let auth=null,revision=0,busy=false,queued=null,conflicted=false;
+function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
+function status(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffb0bd':'#aef1cb'}
+function showError(err){const text=err?.message||String(err);$('message').style.display='block';$('message').textContent=text;status('오류 발생',true)}
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();$('loginBtn').disabled=true;$('error').textContent='';
+ try{auth=await run('login',$('username').value.trim(),$('password').value);$('password').value='';$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('role').textContent=auth.user==='owner'?'대표자':'팀장';await load();}
+ catch(err){$('error').textContent=err?.message||String(err);auth=null;}finally{$('loginBtn').disabled=false}
+};
+async function load(){
+ if(!auth)return;
+ status('클라우드 데이터 불러오는 중...');$('message').style.display='none';
+ try{
+  const [result,b64]=await Promise.all([
+   run('readData',auth.token),
+   DASHBOARD_B64?Promise.resolve(DASHBOARD_B64):run('embeddedDashboard')
+  ]);
+  DASHBOARD_B64=b64;
+  revision=result.revision;conflicted=false;queued=null;
+  const iframe=$('dashboard');
+  iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
+  iframe.srcdoc=toUtf8(DASHBOARD_B64);
+ }catch(err){showError(err)}
+}
+window.addEventListener('message',e=>{
+ if(!auth||e.source!==$('dashboard').contentWindow||e.data?.moyre!==1)return;
+ if(e.data.action==='save'){
+  if(conflicted){status('충돌로 저장 중단',true);return}
+  queued=e.data.payload;flush();
+ }
+});
+async function flush(){
+ if(busy||!auth||queued===null||conflicted)return;
+ busy=true;const snapshot=queued;queued=null;status('서버에 저장 중...');
+ try{
+  const result=await run('saveData',auth.token,revision,snapshot);
+  if(result.conflict){conflicted=true;queued=null;status('동시 편집 충돌! 저장 중단',true);$('message').style.display='block';$('message').textContent='다른 사용자가 먼저 저장했습니다. 현재 입력은 저장되지 않았습니다. 변경 내용을 따로 기록하고 [최신 데이터 불러오기]를 눌러주세요.'}
+  else{revision=result.revision;status('✓ 저장 완료 · 버전 '+revision)}
+ }catch(err){conflicted=true;queued=null;showError(err);$('message').textContent='저장에 실패했습니다. 현재 입력이 서버에 보존되지 않았습니다. 원인: '+(err.message||String(err))}
+ finally{busy=false;if(queued!==null&&!conflicted)flush()}
+}
+$('reloadBtn').onclick=async()=>{if(busy){alert('저장 완료 후 다시 시도해주세요.');return}if(!confirm('서버 최신 데이터로 다시 불러옵니다. 저장 실패한 입력은 사라질 수 있습니다. 계속할까요?'))return;await load()};
+$('backupBtn').onclick=async()=>{try{status('Drive 백업 중...');alert(await run('backupNow',auth.token));status('Drive 백업 완료')}catch(err){showError(err)}};
+$('logoutBtn').onclick=async()=>{if(busy||queued!==null){alert('저장이 완료된 후 로그아웃해주세요.');return}try{await run('logout',auth.token)}finally{location.reload()}};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const original=JSON.parse(await file.text());
+  const data=original.data||original.state||original;
+  if(!Array.isArray(data.records)||!Array.isArray(data.skus)||!data.settings||!data.costs)throw Error('올바른 MOYRE v1.4 백업 JSON이 아닙니다.');
+  if(!confirm('주의: 이 JSON으로 현재 클라우드 데이터를 모두 교체합니다. 진행 전에 Drive 백업을 받았나요?'))return;
+  const result=await run('saveData',auth.token,revision,data);
+  if(result.conflict)throw Error('다른 사용자의 변경과 충돌했습니다. 최신 데이터를 먼저 불러오세요.');
+  revision=result.revision;await load();alert('백업 데이터를 클라우드에 복원했습니다.');
+ }catch(err){alert('JSON 복원 실패: '+(err.message||err))}finally{e.target.value=''}
+};
+</script></body></html>
