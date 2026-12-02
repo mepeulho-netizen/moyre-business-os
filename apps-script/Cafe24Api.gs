@@ -1,9 +1,9 @@
-/** MOYRE Business OS · Cafe24 실시간 연동 (Cafe24Api v1)
+/** MOYRE Business OS · Cafe24 실시간 연동 (Cafe24Api v2)
  *  - OAuth 2.0(authorization code) 토큰 발급 + refresh_token 자동 갱신
  *  - 주문/상품 조회 → 4개 카테고리 집계 스냅샷 저장(숨김시트 + 캐시)
- *  - 기존 Code.gs의 로그인/권한(authenticated_)을 그대로 사용한다.
- *  - 붙이는 doPost 액션: cafe24AuthUrl, cafe24Exchange, cafe24Probe,
- *    readCafe24Realtime, syncCafe24Now
+ *  - 조회(readCafe24Realtime)는 로그인한 모든 계정(owner/taewon/manager) 허용
+ *  - 동기화(syncCafe24Now)·인증(cafe24Redeem)은 오너 전용
+ *  - 붙이는 doPost 액션: readCafe24Realtime, syncCafe24Now, cafe24Redeem
  */
 
 const CAFE24_MALL = 'moyre';
@@ -11,17 +11,42 @@ const CAFE24_API = 'https://moyre.cafe24api.com/api/v2';
 const CAFE24_SITE = 'https://moyre.cafe24.com';
 const CAFE24_REDIRECT = 'https://moyre.co.kr';
 const CAFE24_SHEET = '__MOYRE_CAFE24';
-const CAFE24_VER = '2025-06-01';
+const CAFE24_VER = '2026-09-01';
 
-// 주문상태 코드 (몰에서 다른 코드가 오면 코드를 그대로 표기한다)
+// 주문상태 코드 (카페24 Admin API v2 기준)
 const CAFE24_STATUS = {
-  N00: '주문접수', N10: '입금전', N20: '배송준비중', N21: '배송보류', N22: '배송대기',
-  N30: '배송중', N40: '배송완료', N50: '주문취소', N51: '취소신청', N52: '취소처리중',
-  N54: '취소완료', N60: '교환신청', N61: '교환처리중', N62: '교환완료',
-  N70: '반품신청', N71: '반품처리중', N72: '반품완료', N80: '환불신청', N81: '환불처리중',
-  N82: '환불완료', N90: '구매확정'
+  N00: '입금전', N02: '주문접수중', N10: '상품준비중', N20: '배송준비중', N21: '배송대기',
+  N22: '배송보류', N30: '배송중', N40: '배송완료', N50: '구매확정',
+  C00: '취소신청', C10: '취소접수', C11: '취소접수거부', C34: '취소처리중(환불전)',
+  C35: '취소처리중(환불완료)', C36: '취소처리중(환불보류)', C40: '취소완료', C41: '취소완료(환불전)',
+  C42: '취소완료(환불요청중)', C43: '취소완료(환불보류)', C47: '입금전취소(구매자)',
+  C48: '입금전취소(자동)', C49: '입금전취소(관리자)',
+  R00: '반품신청', R10: '반품접수', R11: '반품접수거부', R12: '반품보류', R20: '반품수거완료',
+  R30: '반품처리중', R40: '반품완료(환불완료)', R41: '반품완료(환불전)', R42: '반품완료(환불요청중)',
+  R43: '반품완료(환불보류)', E00: '교환신청', E10: '교환접수', E20: '교환준비', E30: '교환처리중', E40: '교환완료'
 };
-const CAFE24_CANCEL = { N50: 1, N51: 1, N52: 1, N54: 1, N80: 1, N81: 1, N82: 1 };
+// 매출에서 빼야 하는 상태: 취소(C*) 전부 + 반품 완료(R40~R43)
+const CAFE24_CANCEL = {
+  C00: 1, C10: 1, C11: 1, C34: 1, C35: 1, C36: 1, C40: 1, C41: 1, C42: 1, C43: 1,
+  C47: 1, C48: 1, C49: 1, R40: 1, R41: 1, R42: 1, R43: 1
+};
+
+// 결제수단 코드(카페24) → 화면 표기
+const CAFE24_PAYCODE = {
+  cash: { key: 'bank', label: '무통장입금', note: '입금 확인 전' },
+  card: { key: 'card', label: '신용카드', note: '' },
+  icash: { key: 'vbank', label: '가상계좌', note: '' },
+  tcash: { key: 'transfer', label: '실시간계좌이체', note: '' },
+  cell: { key: 'mobile', label: '휴대폰결제', note: '' },
+  deferpay: { key: 'deferpay', label: '후불결제', note: '' },
+  cvs: { key: 'cvs', label: '편의점결제', note: '' },
+  point: { key: 'point', label: '선불금결제', note: '' },
+  mileage: { key: 'point', label: '적립금결제', note: '' },
+  deposit: { key: 'point', label: '예치금결제', note: '' },
+  giftcard: { key: 'giftcard', label: '제휴상품권', note: '' },
+  pointcard: { key: 'giftcard', label: '제휴포인트', note: '' },
+  etc: { key: 'etc', label: '기타', note: '' }
+};
 
 function cafe24Props_() { return PropertiesService.getScriptProperties(); }
 function cafe24Now_() { return new Date(); }
@@ -33,10 +58,18 @@ function cafe24Num_(v) {
   const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
   return isNaN(n) ? 0 : n;
 }
+// 오너 전용 액션
 function cafe24Owner_(token) {
   if (!token) return 'editor';
   const role = authenticated_(token);
   if (role !== 'owner') throw Error('오너 권한이 필요한 화면입니다.');
+  return role;
+}
+// 로그인한 계정이면 누구나 (owner / taewon / manager) — 조회 전용 액션에 쓴다
+function cafe24User_(token) {
+  if (!token) throw Error('로그인이 필요합니다.');
+  const role = authenticated_(token);
+  if (!role) throw Error('로그인이 필요합니다.');
   return role;
 }
 
@@ -87,7 +120,25 @@ function cafe24TokenPost_(payload) {
   return json.access_token;
 }
 
-// 최초 1회: 승인 후 moyre.co.kr 주소창의 code 값을 스크립트 속성 CAFE24_CODE 에 넣고 실행
+// 오너 전용: 승인 후 moyre.co.kr 주소창의 code 값으로 토큰 발급·저장 (code는 1분 만료)
+function cafe24Redeem(token, code) {
+  cafe24Owner_(token);
+  const c = String(code || '').trim();
+  if (!c) throw Error('승인 코드가 없습니다.');
+  const t = cafe24TokenPost_({
+    grant_type: 'authorization_code',
+    code: c,
+    redirect_uri: CAFE24_REDIRECT
+  });
+  const p = cafe24Props_();
+  return {
+    ok: true, access: t ? 'saved' : 'none',
+    scopes: p.getProperty('CAFE24_SCOPES') || '',
+    refreshSaved: !!p.getProperty('CAFE24_REFRESH_TOKEN')
+  };
+}
+
+// 스크립트 속성의 code로 교환 (편집기에서 직접 실행할 때용)
 function cafe24Exchange(token) {
   cafe24Owner_(token);
   const p = cafe24Props_();
@@ -116,7 +167,11 @@ function cafe24Get_(path) {
   const token = cafe24Token_();
   const res = UrlFetchApp.fetch(CAFE24_API + path, {
     method: 'get',
-    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+    headers: {
+      Authorization: 'Bearer ' + token,
+      Accept: 'application/json',
+      'X-Cafe24-Api-Version': CAFE24_VER
+    },
     muteHttpExceptions: true
   });
   const text = res.getContentText();
@@ -132,7 +187,7 @@ function cafe24Get_(path) {
 
 function cafe24FetchOrders_(from, to, noEmbed) {
   let out = [], offset = 0;
-  for (let guard = 0; guard < 40; guard++) {
+  for (let guard = 0; guard < 20; guard++) {
     const q = '/admin/orders?start_date=' + from + '&end_date=' + to
       + '&date_type=order_date&shop_no=1&limit=100&offset=' + offset + (noEmbed ? '' : '&embed=items');
     const res = cafe24Get_(q);
@@ -147,17 +202,6 @@ function cafe24FetchOrders_(from, to, noEmbed) {
 function cafe24FetchOrdersSafe_(from, to) {
   try { return cafe24FetchOrders_(from, to, false); }
   catch (e) { return cafe24FetchOrders_(from, to, true); }
-}
-
-function cafe24FetchCount_(from, to, status) {
-  const q = '/admin/orders/count?start_date=' + from + '&end_date=' + to
-    + '&date_type=order_date&shop_no=1' + (status ? '&order_status=' + status : '');
-  try {
-    const res = cafe24Get_(q);
-    return cafe24Num_(res.count);
-  } catch (e) {
-    return -1;
-  }
 }
 
 function cafe24FetchProducts_() {
@@ -180,7 +224,18 @@ function cafe24ItemChannel_(it) {
 }
 
 function cafe24PayKey_(o) {
+  const gateway = String(o.payment_gateway_name || '');
+  const place = String(o.order_place_id || '');
   const raw = String(o.payment_method_name || o.payment_method || '').trim();
+  const lower = raw.toLowerCase();
+  // 네이버페이로 들어온 주문(주문경로 NCHECKOUT / PG명)
+  if (place === 'NCHECKOUT' || gateway.indexOf('네이버') >= 0 || raw.indexOf('네이버') >= 0) {
+    return { key: 'naverpay', label: '네이버페이', note: '포인트·머니 포함 결제' };
+  }
+  if (CAFE24_PAYCODE[lower]) {
+    const d = CAFE24_PAYCODE[lower];
+    return { key: d.key, label: d.label, note: d.note };
+  }
   const s = raw.replace(/\s/g, '');
   if (s.indexOf('네이버') >= 0) return { key: 'naverpay', label: '네이버페이', note: '포인트·머니 포함 결제' };
   if (s.indexOf('무통장') >= 0) return { key: 'bank', label: '무통장입금', note: '입금 확인 전' };
@@ -197,7 +252,15 @@ function cafe24EmptyWin_(label) {
   return { label: label, orders: 0, items: 0, ordered: 0, paid: 0, actual: 0, refund: 0 };
 }
 
-function cafe24BuildSnapshot_(orders, counts, products, extra) {
+function cafe24OrderAmounts_(o) {
+  const ordered = cafe24Num_(o.order_price_amount || o.payment_amount);
+  const paid = cafe24Num_(o.payment_amount) || ordered;
+  const actual = cafe24Num_(o.actual_payment_amount) || paid;
+  const points = cafe24Num_(o.points_spent_amount) || Math.max(0, paid - actual);
+  return { ordered: ordered, paid: paid, actual: actual, points: points };
+}
+
+function cafe24BuildSnapshot_(orders, products, extra) {
   const todayStr = cafe24Ymd_(cafe24Now_());
   const win = { today: cafe24EmptyWin_('오늘'), d7: cafe24EmptyWin_('최근 7일'), d30: cafe24EmptyWin_('최근 30일') };
   const ch = {
@@ -207,26 +270,25 @@ function cafe24BuildSnapshot_(orders, counts, products, extra) {
   const payMap = {};
   const prodMap = {};
   const statusMap = {};
-  const d7From = new Date(cafe24Now_().getTime() - 6 * 86400000);
-  const d7Str = cafe24Ymd_(d7From);
+  const d7Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 6 * 86400000));
+  const d30Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 29 * 86400000));
 
   (orders || []).forEach(function (o) {
     const day = String(o.order_date || '').slice(0, 10);
     const st = String(o.order_status || '');
-    const refunded = !!CAFE24_CANCEL[st];
     statusMap[st] = (statusMap[st] || 0) + 1;
+    const refunded = !!CAFE24_CANCEL[st];
 
-    const ordered = cafe24Num_(o.order_price_amount || o.payment_amount);
-    const paid = cafe24Num_(o.payment_amount);
-    const actual = cafe24Num_(o.actual_payment_amount || o.payment_amount);
-    const refund = cafe24Num_(o.refund_amount) || (refunded ? paid : 0);
+    const amt = cafe24OrderAmounts_(o);
+    const refund = cafe24Num_(o.refund_amount) || (refunded ? amt.paid : 0);
     const items = o.items || [];
     const qty = items.reduce(function (a, it) { return a + cafe24Num_(it.quantity || 1); }, 0) || 1;
 
     let isG = false;
     items.forEach(function (it) {
       if (cafe24ItemChannel_(it) === 'gonggu') isG = true;
-      const opt = String(it.option_value || (Array.isArray(it.options) ? it.options.map(function (o) { return o.option_value || o.value || ''; }).join(' / ') : '') || '기본');
+      if (refunded) return;
+      const opt = String(it.option_value || (Array.isArray(it.options) ? it.options.map(function (x) { return x.option_value || x.value || ''; }).join(' / ') : '') || '기본');
       const key = String(it.product_name || '(이름없음)') + ' | ' + opt;
       const p = prodMap[key] || (prodMap[key] = {
         name: String(it.product_name || '(이름없음)'), option: opt,
@@ -237,21 +299,22 @@ function cafe24BuildSnapshot_(orders, counts, products, extra) {
     });
 
     if (!refunded) {
-      [['today', day === todayStr], ['d7', day >= d7Str], ['d30', true]].forEach(function (w) {
+      [['today', day === todayStr], ['d7', day >= d7Str], ['d30', day >= d30Str]].forEach(function (w) {
         if (!w[1]) return;
         const t = win[w[0]];
-        t.orders++; t.items += qty; t.ordered += ordered; t.paid += paid; t.actual += actual;
+        t.orders++; t.items += qty; t.ordered += amt.ordered; t.paid += amt.paid; t.actual += amt.actual;
       });
       const c = ch[isG ? 'gonggu' : 'normal'];
-      c.orders++; c.items += qty; c.ordered += ordered; c.actual += actual;
+      c.orders++; c.items += qty; c.ordered += amt.ordered; c.actual += amt.actual;
     }
 
-    // 30일 구간의 채널·결제·환불 집계
-    if (day >= cafe24Ymd_(new Date(cafe24Now_().getTime() - 29 * 86400000))) {
+    if (day >= d30Str) {
       ch[isG ? 'gonggu' : 'normal'].refund += refund;
+      win.d7.refund += (day >= d7Str ? refund : 0);
+      win.d30.refund += refund;
       const pk = cafe24PayKey_(o);
-      const pm = payMap[pk.key] || (payMap[pk.key] = { key: pk.key, label: pk.label, note: pk.note, orders: 0, ordered: 0, paid: 0, actual: 0, refund: 0 });
-      pm.orders++; pm.ordered += ordered; pm.paid += paid; pm.actual += actual; pm.refund += refund;
+      const pm = payMap[pk.key] || (payMap[pk.key] = { key: pk.key, label: pk.label, note: pk.note, orders: 0, ordered: 0, paid: 0, actual: 0, points: 0, refund: 0 });
+      pm.orders++; pm.ordered += amt.ordered; pm.paid += amt.paid; pm.actual += amt.actual; pm.points += amt.points; pm.refund += refund;
     }
   });
 
@@ -265,18 +328,15 @@ function cafe24BuildSnapshot_(orders, counts, products, extra) {
   const prodTotal = productList.reduce(function (a, p) { return a + p.revenue; }, 0);
   productList.forEach(function (p) { p.share = prodTotal > 0 ? Math.round(p.revenue / prodTotal * 1000) / 10 : 0; });
 
-  const payList = Object.keys(payMap).map(function (k) {
-    const p = payMap[k];
-    p.points = Math.max(0, p.paid - p.actual);
-    return p;
-  }).sort(function (a, b) { return b.actual - a.actual; });
+  const payList = Object.keys(payMap).map(function (k) { return payMap[k]; })
+    .sort(function (a, b) { return b.actual - a.actual; });
 
   const logistics = [
-    { code: 'N10', label: '입금전', count: counts.n10 },
-    { code: 'N20', label: '배송준비중', count: counts.n20 },
-    { code: 'N21', label: '배송보류', count: counts.n21 },
-    { code: 'N22', label: '배송대기', count: counts.n22 },
-    { code: 'N30', label: '배송중', count: counts.n30 }
+    { code: 'N00', label: '입금전', count: statusMap.N00 || 0 },
+    { code: 'N20', label: '배송준비중', count: statusMap.N20 || 0 },
+    { code: 'N21', label: '배송대기', count: statusMap.N21 || 0 },
+    { code: 'N22', label: '배송보류', count: statusMap.N22 || 0 },
+    { code: 'N30', label: '배송중', count: statusMap.N30 || 0 }
   ];
 
   const soldout = [], low = [], unmanaged = [];
@@ -286,7 +346,8 @@ function cafe24BuildSnapshot_(orders, counts, products, extra) {
     const vList = variants.length ? variants : [p];
     vList.forEach(function (v) {
       const label = name + (v.option_value ? ' / ' + v.option_value : '');
-      const managed = String(v.use_inventory || v.inventory_control || '') === 'T' || v.stock_quantity !== undefined && v.stock_quantity !== null && v.stock_quantity !== '';
+      const hasQty = v.stock_quantity !== undefined && v.stock_quantity !== null && v.stock_quantity !== '';
+      const managed = String(v.use_inventory || v.inventory_control || '') === 'T' || hasQty;
       const qty = cafe24Num_(v.stock_quantity);
       const soldoutFlag = String(v.soldout || v.sold_out || '') === 'T' || (managed && qty <= 0);
       if (!managed) { unmanaged.push(label); return; }
@@ -325,7 +386,6 @@ function cafe24Save_(obj) {
   const chunk = 45000, parts = [];
   for (let i = 0; i < json.length; i += chunk) parts.push([json.slice(i, i + chunk)]);
   if (parts.length) sh.getRange(1, 1, parts.length, 1).setValues(parts);
-  sh.getRange(1, 2).setValue(json.length);
   return json.length;
 }
 
@@ -344,19 +404,19 @@ function cafe24Load_() {
 
 /* ── 5. doPost 액션 ─────────────────────────────────────── */
 
+// 조회: 로그인한 모든 계정(owner/taewon/manager) — 대표·팀장 모두 같은 자료를 본다
 function readCafe24Realtime(token) {
-  if (!token) throw Error('로그인이 필요합니다.');
-  cafe24Owner_(token);
+  cafe24User_(token);
   const snap = cafe24Load_();
   if (!snap) return { ok: false, empty: true, message: '아직 카페24 동기화 전입니다. [지금 동기화]를 눌러주세요.' };
   return snap;
 }
 
+// 동기화: 오너 전용
 function syncCafe24Now(token) {
   if (!token) throw Error('로그인이 필요합니다.');
   cafe24Owner_(token);
-  const snap = cafe24SyncJob();
-  return snap;
+  return cafe24SyncJob();
 }
 
 function cafe24SyncJob() {
@@ -364,30 +424,28 @@ function cafe24SyncJob() {
   const from = cafe24Ymd_(new Date(now.getTime() - 29 * 86400000));
   const to = cafe24Ymd_(now);
   const orders = cafe24FetchOrdersSafe_(from, to);
-  const counts = {
-    n10: cafe24FetchCount_(from, to, 'N10'),
-    n20: cafe24FetchCount_(from, to, 'N20'),
-    n21: cafe24FetchCount_(from, to, 'N21'),
-    n22: cafe24FetchCount_(from, to, 'N22'),
-    n30: cafe24FetchCount_(from, to, 'N30')
-  };
   let products = [];
   try { products = cafe24FetchProducts_(); } catch (e) { }
-  const snap = cafe24BuildSnapshot_(orders, counts, products, '');
+  const snap = cafe24BuildSnapshot_(orders, products, '');
   cafe24Save_(snap);
   return snap;
 }
 
+// 응답 필드 확인용(오너 전용)
 function cafe24Probe(token) {
-  cafe24Owner_(token);
+  if (token) cafe24Owner_(token);
   const now = cafe24Now_();
   const to = cafe24Ymd_(now);
   const from = cafe24Ymd_(new Date(now.getTime() - 2 * 86400000));
   const res = cafe24Get_('/admin/orders?start_date=' + from + '&end_date=' + to + '&date_type=order_date&shop_no=1&limit=5&embed=items');
   const o = (res.orders || [])[0] || {};
   const it = (o.items || [])[0] || {};
-  Logger.log(JSON.stringify({ orderKeys: Object.keys(o), itemKeys: Object.keys(it), sample: o }, null, 1));
-  return { count: (res.orders || []).length, orderKeys: Object.keys(o), itemKeys: Object.keys(it) };
+  return {
+    count: (res.orders || []).length,
+    orderKeys: Object.keys(o),
+    itemKeys: Object.keys(it),
+    sample: o
+  };
 }
 
 /* ── 6. 트리거 ──────────────────────────────────────────── */
