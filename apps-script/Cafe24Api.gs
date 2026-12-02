@@ -293,6 +293,8 @@ function cafe24BuildSnapshot_(orders, products, extra) {
   const payMap = {};
   const prodMap = {};
   const statusMap = {};
+  const dayMap = {};
+  const sums = { orders: 0, canceled: 0, ordered: 0, paid: 0, itemRevenue: 0, refund: 0 };
   const d7Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 6 * 86400000));
   const d30Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 29 * 86400000));
 
@@ -306,6 +308,15 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     const refund = refunded ? amt.paid : cafe24Num_(o.refund_amount);
     const items = o.items || [];
     const qty = items.reduce(function (a, it) { return a + cafe24Num_(it.quantity || 1); }, 0) || 1;
+    const itemRev = items.reduce(function (a, it) { return a + cafe24Num_(it.product_price) * cafe24Num_(it.quantity || 1); }, 0);
+
+    if (day >= d30Str) {
+      const dm = dayMap[day] || (dayMap[day] = { d: day, orders: 0, ordered: 0, paid: 0, itemRevenue: 0 });
+      dm.orders++; dm.ordered += amt.ordered; dm.paid += amt.paid; dm.itemRevenue += itemRev;
+      sums.orders++; sums.ordered += amt.ordered; sums.paid += amt.paid; sums.itemRevenue += itemRev;
+      sums.refund += refund;
+      if (refunded) sums.canceled++;
+    }
 
     let isG = false;
     items.forEach(function (it) {
@@ -370,10 +381,10 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     vList.forEach(function (v) {
       const label = name + (v.option_value ? ' / ' + v.option_value : '');
       const vKeys = Object.keys(v || {});
-      const qKey = vKeys.filter(function (k) { return /stock/i.test(k) && !/status|type|date|option|manage|use/i.test(k); })[0];
-      const managed = !!qKey || String(v.use_inventory || v.inventory_control || '') === 'T';
+      const qKey = vKeys.indexOf('quantity') >= 0 ? 'quantity' : vKeys.filter(function (k) { return /stock/i.test(k); })[0];
+      const managed = String(v.use_inventory || '') === 'T' || (!variants.length && !!qKey);
       const qty = cafe24Num_(qKey ? v[qKey] : '');
-      const soldFlag = vKeys.some(function (k) { return /sold_?out/i.test(k) && String(v[k]) === 'T'; });
+      const soldFlag = String(v.display_soldout || v.sold_out || '') === 'T';
       if (!managed) { unmanaged.push(label); return; }
       if (soldFlag || qty <= 0) soldout.push({ label: label, stock: qty });
       else if (qty <= 10) low.push({ label: label, stock: qty });
@@ -392,6 +403,8 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     logistics: logistics,
     stock: { soldout: soldout, low: low, unmanaged: unmanaged, managedCount: soldout.length + low.length },
     orderCount: (orders || []).length,
+    daily: Object.keys(dayMap).sort().map(function (k) { return dayMap[k]; }),
+    sums: sums,
     statusRaw: statusMap,
     note: extra || ''
   };
