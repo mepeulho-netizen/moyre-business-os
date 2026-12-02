@@ -225,7 +225,6 @@ $('importFile').onchange=async e=>{
   revision=result.revision;await load();alert('백업 데이터를 클라우드에 복원했습니다.');
  }catch(err){alert('JSON 복원 실패: '+(err.message||err))}finally{e.target.value=''}
 };
-</html>
 
 const MOCK={ok:true,syncedAtKst:'12-02 12:55',today:'2026-12-02',orderCount:462,
  windows:{today:{label:'오늘',orders:12,items:13,ordered:268900,paid:268900,actual:231500,refund:0},
