@@ -115,7 +115,11 @@ async function loadCafe(){
   const snap=await run('readCafe24Realtime',auth.token);
   if(!snap||snap.empty){$('cafeCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">아직 동기화된 자료가 없습니다</div><div class="s">[지금 동기화]를 한 번 눌러주세요. 이후에는 5분마다 자동으로 최신화됩니다.</div></div>';$('cafeChannel').innerHTML='';$('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';setCafeWhen('동기화 전');return;}
   renderCafe(snap);
- }catch(e){$('message').style.display='block';$('message').textContent='자사몰 실시간: '+(e.message||e);setCafeWhen('불러오기 실패')}
+ }catch(e){const m=e.message||String(e);
+  if(m.indexOf('허용되지 않은')>=0){setCafeWhen('카페24 연동 준비 중');
+   $('cafeCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">카페24 연동 배포 대기 중</div><div class="s">백엔드 새 버전 배포가 끝나면 이 탭에서 바로 실시간 자료가 보입니다.</div></div>';
+   $('cafeChannel').innerHTML='';$('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';return;}
+  $('message').style.display='block';$('message').textContent='자사몰 실시간: '+m;setCafeWhen('불러오기 실패')}
 }
 async function syncCafe(){
  const btn=$('cafeSync');btn.disabled=true;const old=btn.textContent;btn.textContent='동기화 중...';
