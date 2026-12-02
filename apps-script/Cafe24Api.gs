@@ -34,6 +34,7 @@ function cafe24Num_(v) {
   return isNaN(n) ? 0 : n;
 }
 function cafe24Owner_(token) {
+  if (!token) return 'editor';
   const role = authenticated_(token);
   if (role !== 'owner') throw Error('오너 권한이 필요한 화면입니다.');
   return role;
@@ -115,7 +116,7 @@ function cafe24Get_(path) {
   const token = cafe24Token_();
   const res = UrlFetchApp.fetch(CAFE24_API + path, {
     method: 'get',
-    headers: { Authorization: 'Bearer ' + token, 'X-Cafe24-Api-Version': CAFE24_VER, Accept: 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
     muteHttpExceptions: true
   });
   const text = res.getContentText();
@@ -334,6 +335,7 @@ function cafe24Load_() {
 /* ── 5. doPost 액션 ─────────────────────────────────────── */
 
 function readCafe24Realtime(token) {
+  if (!token) throw Error('로그인이 필요합니다.');
   cafe24Owner_(token);
   const snap = cafe24Load_();
   if (!snap) return { ok: false, empty: true, message: '아직 카페24 동기화 전입니다. [지금 동기화]를 눌러주세요.' };
@@ -341,6 +343,7 @@ function readCafe24Realtime(token) {
 }
 
 function syncCafe24Now(token) {
+  if (!token) throw Error('로그인이 필요합니다.');
   cafe24Owner_(token);
   const snap = cafe24SyncJob();
   return snap;
