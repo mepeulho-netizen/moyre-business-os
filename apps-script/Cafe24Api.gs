@@ -440,12 +440,23 @@ function cafe24Probe(token) {
   const res = cafe24Get_('/admin/orders?start_date=' + from + '&end_date=' + to + '&date_type=order_date&shop_no=1&limit=5&embed=items');
   const o = (res.orders || [])[0] || {};
   const it = (o.items || [])[0] || {};
-  return {
+  const pick = {};
+  ['order_id', 'order_date', 'order_status', 'payment_status', 'order_price_amount', 'payment_amount',
+    'actual_payment_amount', 'paid_amount', 'order_price', 'total_price', 'shipping_fee', 'payment_method',
+    'payment_method_name', 'payment_gateway_name', 'order_place_id', 'refund_amount', 'points_spent_amount',
+    'total_supply_price', 'tax'].forEach(function (k) { pick[k] = o[k]; });
+  const itPick = {};
+  ['product_name', 'product_code', 'option_value', 'quantity', 'product_price', 'price', 'item_price', 'option_price', 'product_total_price', 'item_total_price', 'order_status'].forEach(function (k) { itPick[k] = it[k]; });
+  const out = {
     count: (res.orders || []).length,
     orderKeys: Object.keys(o),
     itemKeys: Object.keys(it),
-    sample: o
+    orderPick: pick,
+    itemPick: itPick
   };
+  Logger.log('PROBE ' + JSON.stringify(out, null, 1));
+  Logger.log('SAMPLE ' + JSON.stringify(o).slice(0, 3000));
+  return out;
 }
 
 /* ── 6. 트리거 ──────────────────────────────────────────── */
