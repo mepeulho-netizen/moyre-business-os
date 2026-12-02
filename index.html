@@ -55,7 +55,7 @@ table.tb tr.total td{background:#f7f9fd;font-weight:900}table.tb.left2 th:nth-ch
  <iframe title="MOYRE Business Dashboard" id="dashboard" sandbox="allow-scripts allow-forms allow-downloads allow-modals"></iframe>
  <div id="cafeView" class="hidden"><div class="wrap">
    <div class="syncbar">
-     <div><h2>자사몰 실시간 (카페24)</h2><div class="when" id="cafeWhen">불러오는 중...</div></div>
+     <div><h2>자사몰 실시간 (카페24)</h2><div class="when" id="cafeWhen">불러오는 중...</div><div class="sub" style="margin-top:2px">금액은 카페24 <b>주문금액</b> 기준 (취소·반품 제외) · 실결제는 결제금액 · 최근 7일은 어제까지 7일</div></div>
      <div><button id="cafeSync">지금 동기화</button> <button id="cafeReload" style="background:#41577f">새로고침</button></div>
    </div>
    <div class="cards" id="cafeCards"></div>
@@ -132,10 +132,18 @@ $('cafeReload').onclick=loadCafe;
 function renderCafe(s){
  const w=s.windows||{};
  const t=w.today||{},d7=w.d7||{},d30=w.d30||{};
+ const days=(s.daily||[]).slice().sort((a,b)=>a.d<b.d?-1:1);
+ const sum=arr=>arr.reduce((a,d)=>({orders:a.orders+d.orders,ordered:a.ordered+d.ordered,paid:a.paid+d.paid}),{orders:0,ordered:0,paid:0});
+ const mmdd=x=>x.slice(5,7).replace(/^0/,'')+'/'+x.slice(8,10);
+ const todayRow=days.find(d=>d.d===s.today)||{orders:t.orders,ordered:t.ordered,paid:t.paid};
+ const past=days.filter(d=>d.d<s.today);
+ const last7days=past.slice(-7);
+ const last7=last7days.length?sum(last7days):{orders:d7.orders,ordered:d7.ordered,paid:d7.paid};
+ const last7label=last7days.length?mmdd(last7days[0].d)+'~'+mmdd(last7days[last7days.length-1].d):'7일';
  $('cafeCards').innerHTML=
-  card('오늘 매출 (실결제)',won(t.actual)+'원','주문 '+won(t.orders)+'건 · 주문금액 '+won(t.ordered)+'원','hl')+
-  card('최근 7일',won(d7.actual)+'원','주문 '+won(d7.orders)+'건 · 환불 '+won(d7.refund)+'원')+
-  card('최근 30일',won(d30.actual)+'원','주문 '+won(d30.orders)+'건 · 환불 '+won(d30.refund)+'원')+
+  card('오늘 ('+mmdd(s.today)+') · 주문금액',won(todayRow.ordered)+'원','실결제 '+won(todayRow.paid)+'원 · 주문 '+won(todayRow.orders)+'건','hl')+
+  card('최근 7일 ('+last7label+')',won(last7.ordered)+'원','실결제 '+won(last7.paid)+'원 · 주문 '+won(last7.orders)+'건')+
+  card('최근 30일',won(d30.ordered)+'원','실결제 '+won(d30.paid)+'원 · 주문 '+won(d30.orders)+'건 · 환불 '+won(d30.refund)+'원')+
   card('마지막 동기화',s.syncedAtKst||'-','카페24 관리 API · 5분 자동 갱신');
  setCafeWhen('기준일 '+s.today+' · 마지막 동기화 '+(s.syncedAtKst||'-')+' · 주문 '+(s.orderCount||0)+'건 집계');
 
