@@ -130,11 +130,11 @@ function cafe24Get_(path) {
 
 /* ── 2. 조회 ────────────────────────────────────────────── */
 
-function cafe24FetchOrders_(from, to) {
+function cafe24FetchOrders_(from, to, noEmbed) {
   let out = [], offset = 0;
   for (let guard = 0; guard < 40; guard++) {
     const q = '/admin/orders?start_date=' + from + '&end_date=' + to
-      + '&date_type=order_date&shop_no=1&limit=100&offset=' + offset + '&embed=items';
+      + '&date_type=order_date&shop_no=1&limit=100&offset=' + offset + (noEmbed ? '' : '&embed=items');
     const res = cafe24Get_(q);
     const list = res.orders || [];
     out = out.concat(list);
@@ -144,11 +144,20 @@ function cafe24FetchOrders_(from, to) {
   return out;
 }
 
+function cafe24FetchOrdersSafe_(from, to) {
+  try { return cafe24FetchOrders_(from, to, false); }
+  catch (e) { return cafe24FetchOrders_(from, to, true); }
+}
+
 function cafe24FetchCount_(from, to, status) {
   const q = '/admin/orders/count?start_date=' + from + '&end_date=' + to
     + '&date_type=order_date&shop_no=1' + (status ? '&order_status=' + status : '');
-  const res = cafe24Get_(q);
-  return cafe24Num_(res.count);
+  try {
+    const res = cafe24Get_(q);
+    return cafe24Num_(res.count);
+  } catch (e) {
+    return -1;
+  }
 }
 
 function cafe24FetchProducts_() {
@@ -217,13 +226,14 @@ function cafe24BuildSnapshot_(orders, counts, products, extra) {
     let isG = false;
     items.forEach(function (it) {
       if (cafe24ItemChannel_(it) === 'gonggu') isG = true;
-      const key = String(it.product_name || '(이름없음)') + ' | ' + String(it.option_value || '');
+      const opt = String(it.option_value || (Array.isArray(it.options) ? it.options.map(function (o) { return o.option_value || o.value || ''; }).join(' / ') : '') || '기본');
+      const key = String(it.product_name || '(이름없음)') + ' | ' + opt;
       const p = prodMap[key] || (prodMap[key] = {
-        name: String(it.product_name || '(이름없음)'), option: String(it.option_value || '기본'),
+        name: String(it.product_name || '(이름없음)'), option: opt,
         qty: 0, revenue: 0, channel: cafe24ItemChannel_(it)
       });
       p.qty += cafe24Num_(it.quantity || 1);
-      p.revenue += cafe24Num_(it.product_price) * cafe24Num_(it.quantity || 1);
+      p.revenue += cafe24Num_(it.product_price || it.price) * cafe24Num_(it.quantity || 1);
     });
 
     if (!refunded) {
@@ -353,7 +363,7 @@ function cafe24SyncJob() {
   const now = cafe24Now_();
   const from = cafe24Ymd_(new Date(now.getTime() - 29 * 86400000));
   const to = cafe24Ymd_(now);
-  const orders = cafe24FetchOrders_(from, to);
+  const orders = cafe24FetchOrdersSafe_(from, to);
   const counts = {
     n10: cafe24FetchCount_(from, to, 'N10'),
     n20: cafe24FetchCount_(from, to, 'N20'),
