@@ -224,20 +224,21 @@ function cafe24ItemChannel_(it) {
 }
 
 function cafe24PayKey_(o) {
-  const gateway = String(o.payment_gateway_name || '');
+  const gw = Array.isArray(o.payment_gateway_names) ? o.payment_gateway_names.join(',') : String(o.payment_gateway_name || '');
   const place = String(o.order_place_id || '');
-  const raw = String(o.payment_method_name || o.payment_method || '').trim();
-  const lower = raw.toLowerCase();
+  const nameArr = Array.isArray(o.payment_method_name) ? o.payment_method_name : null;
+  const codeArr = Array.isArray(o.payment_method) ? o.payment_method : null;
+  const raw = String(nameArr ? nameArr.join(',') : (o.payment_method_name || '')).trim();
+  const code = String(codeArr ? codeArr[0] : (o.payment_method || '')).trim().toLowerCase();
   // 네이버페이로 들어온 주문(주문경로 NCHECKOUT / PG명)
-  if (place === 'NCHECKOUT' || gateway.indexOf('네이버') >= 0 || raw.indexOf('네이버') >= 0) {
+  if (place === 'NCHECKOUT' || gw.indexOf('네이버') >= 0 || raw.indexOf('네이버') >= 0) {
     return { key: 'naverpay', label: '네이버페이', note: '포인트·머니 포함 결제' };
   }
-  if (CAFE24_PAYCODE[lower]) {
-    const d = CAFE24_PAYCODE[lower];
+  if (CAFE24_PAYCODE[code]) {
+    const d = CAFE24_PAYCODE[code];
     return { key: d.key, label: d.label, note: d.note };
   }
   const s = raw.replace(/\s/g, '');
-  if (s.indexOf('네이버') >= 0) return { key: 'naverpay', label: '네이버페이', note: '포인트·머니 포함 결제' };
   if (s.indexOf('무통장') >= 0) return { key: 'bank', label: '무통장입금', note: '입금 확인 전' };
   if (s.indexOf('가상계좌') >= 0) return { key: 'vbank', label: '가상계좌', note: '' };
   if (s.indexOf('계좌이체') >= 0) return { key: 'transfer', label: '실시간계좌이체', note: '' };
@@ -253,11 +254,33 @@ function cafe24EmptyWin_(label) {
 }
 
 function cafe24OrderAmounts_(o) {
-  const ordered = cafe24Num_(o.order_price_amount || o.payment_amount);
-  const paid = cafe24Num_(o.payment_amount) || ordered;
-  const actual = cafe24Num_(o.actual_payment_amount) || paid;
-  const points = cafe24Num_(o.points_spent_amount) || Math.max(0, paid - actual);
-  return { ordered: ordered, paid: paid, actual: actual, points: points };
+  const ini = o.initial_order_amount || {};
+  const act = o.actual_order_amount || {};
+  const ordered = cafe24Num_(act.order_price_amount || ini.order_price_amount) || cafe24Num_(o.payment_amount);
+  const paid = cafe24Num_(act.payment_amount || ini.payment_amount) || cafe24Num_(o.payment_amount);
+  const points = cafe24Num_(act.points_spent_amount || ini.points_spent_amount);
+  const shipping = cafe24Num_(act.shipping_fee || ini.shipping_fee);
+  return { ordered: ordered, paid: paid, actual: paid, points: points, shipping: shipping };
+}
+
+// 주문 상태는 품주(item) 단위로 온다. 대표 상태는 첫 품주 상태를 쓴다.
+function cafe24OrderStatus_(o) {
+  const items = o.items || [];
+  for (let i = 0; i < items.length; i++) {
+    const s = String(items[i].order_status || items[i].status_code || '');
+    if (s) return s;
+  }
+  if (String(o.canceled) === 'T') return 'C40';
+  return '';
+}
+function cafe24IsCanceled_(o) {
+  if (String(o.canceled) === 'T') return true;
+  const items = o.items || [];
+  for (let i = 0; i < items.length; i++) {
+    const s = String(items[i].order_status || '');
+    if (/^C/.test(s) || CAFE24_CANCEL[s]) return true;
+  }
+  return false;
 }
 
 function cafe24BuildSnapshot_(orders, products, extra) {
@@ -275,12 +298,12 @@ function cafe24BuildSnapshot_(orders, products, extra) {
 
   (orders || []).forEach(function (o) {
     const day = String(o.order_date || '').slice(0, 10);
-    const st = String(o.order_status || '');
-    statusMap[st] = (statusMap[st] || 0) + 1;
-    const refunded = !!CAFE24_CANCEL[st];
+    const st = cafe24OrderStatus_(o);
+    statusMap[st || '기타'] = (statusMap[st || '기타'] || 0) + 1;
+    const refunded = cafe24IsCanceled_(o);
 
     const amt = cafe24OrderAmounts_(o);
-    const refund = cafe24Num_(o.refund_amount) || (refunded ? amt.paid : 0);
+    const refund = refunded ? amt.paid : cafe24Num_(o.refund_amount);
     const items = o.items || [];
     const qty = items.reduce(function (a, it) { return a + cafe24Num_(it.quantity || 1); }, 0) || 1;
 
@@ -346,12 +369,13 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     const vList = variants.length ? variants : [p];
     vList.forEach(function (v) {
       const label = name + (v.option_value ? ' / ' + v.option_value : '');
-      const hasQty = v.stock_quantity !== undefined && v.stock_quantity !== null && v.stock_quantity !== '';
-      const managed = String(v.use_inventory || v.inventory_control || '') === 'T' || hasQty;
-      const qty = cafe24Num_(v.stock_quantity);
-      const soldoutFlag = String(v.soldout || v.sold_out || '') === 'T' || (managed && qty <= 0);
+      const vKeys = Object.keys(v || {});
+      const qKey = vKeys.filter(function (k) { return /stock/i.test(k) && !/status|type|date|option|manage|use/i.test(k); })[0];
+      const managed = !!qKey || String(v.use_inventory || v.inventory_control || '') === 'T';
+      const qty = cafe24Num_(qKey ? v[qKey] : '');
+      const soldFlag = vKeys.some(function (k) { return /sold_?out/i.test(k) && String(v[k]) === 'T'; });
       if (!managed) { unmanaged.push(label); return; }
-      if (soldoutFlag) soldout.push({ label: label, stock: qty });
+      if (soldFlag || qty <= 0) soldout.push({ label: label, stock: qty });
       else if (qty <= 10) low.push({ label: label, stock: qty });
     });
   });
@@ -440,6 +464,8 @@ function cafe24Probe(token) {
   const res = cafe24Get_('/admin/orders?start_date=' + from + '&end_date=' + to + '&date_type=order_date&shop_no=1&limit=5&embed=items');
   const o = (res.orders || [])[0] || {};
   const it = (o.items || [])[0] || {};
+  let products = [];
+  try { products = cafe24FetchProducts_(); } catch (e) { }
   const pick = {};
   ['order_id', 'order_date', 'order_status', 'payment_status', 'order_price_amount', 'payment_amount',
     'actual_payment_amount', 'paid_amount', 'order_price', 'total_price', 'shipping_fee', 'payment_method',
@@ -447,12 +473,16 @@ function cafe24Probe(token) {
     'total_supply_price', 'tax'].forEach(function (k) { pick[k] = o[k]; });
   const itPick = {};
   ['product_name', 'product_code', 'option_value', 'quantity', 'product_price', 'price', 'item_price', 'option_price', 'product_total_price', 'item_total_price', 'order_status'].forEach(function (k) { itPick[k] = it[k]; });
+  const productKeys = (products || [])[0] ? Object.keys(products[0]) : [];
+  const variantKeys = (products || [])[0] && (products[0].variants || [])[0] ? Object.keys(products[0].variants[0]) : [];
   const out = {
     count: (res.orders || []).length,
     orderKeys: Object.keys(o),
     itemKeys: Object.keys(it),
     orderPick: pick,
-    itemPick: itPick
+    itemPick: itPick,
+    productKeys: productKeys,
+    variantKeys: variantKeys
   };
   Logger.log('PROBE ' + JSON.stringify(out, null, 1));
   Logger.log('SAMPLE ' + JSON.stringify(o).slice(0, 3000));
