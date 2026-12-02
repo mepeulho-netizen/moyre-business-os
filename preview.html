@@ -33,7 +33,7 @@ table.tb th{background:#eef2f9;color:#3a4a63;font-size:13px;text-align:right;pad
 table.tb th:first-child,table.tb td:first-child{text-align:left}
 table.tb td{padding:10px;border-top:1px solid #eef1f6;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 table.tb td.name{font-weight:800;white-space:normal}
-table.tb tr.total td{background:#f7f9fd;font-weight:900}
+table.tb tr.total td{background:#f7f9fd;font-weight:900}table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
 .bar{height:10px;background:#e6ecf6;border-radius:6px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:#2f6bff}
 .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800;background:#e7edf8;color:#33466a}
@@ -154,14 +154,14 @@ function renderCafe(s){
 
  // ③ 상품·옵션
  const pr=s.products||[];
- $('cafeProducts').innerHTML='<table class="tb"><thead><tr><th>순위</th><th>상품 / 옵션</th><th>수량</th><th>매출액</th><th>비중</th></tr></thead><tbody>'+
+ $('cafeProducts').innerHTML='<table class="tb left2"><thead><tr><th>순위</th><th>상품 / 옵션</th><th>수량</th><th>매출액</th><th>비중</th></tr></thead><tbody>'+
   (pr.length?pr.map((p,i)=>'<tr><td>'+(i+1)+'</td><td class="name">'+p.name+(p.option&&p.option!=='기본'?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.option+'</div>':'')+'</td><td>'+won(p.qty)+'개</td><td><b>'+won(p.revenue)+'</b></td><td>'+pct(p.share)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">자료 없음</td></tr>')+
   '</tbody></table>';
 
  // ④ 물류·재고
  const lg=s.logistics||[];const st=s.stock||{};
  $('cafeLogistics').innerHTML='<div class="kpis">'+lg.map(l=>'<div class="kpi"><div class="n">'+won(l.count)+'</div><div class="l">'+l.label+'</div></div>').join('')+'</div>'+
-  '<table class="tb" style="margin-top:12px"><thead><tr><th>재고 상태</th><th>품목</th><th>재고</th></tr></thead><tbody>'+
+  '<table class="tb left2" style="margin-top:12px"><thead><tr><th>재고 상태</th><th>품목</th><th>재고</th></tr></thead><tbody>'+
    ((st.soldout||[]).length?(st.soldout||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#ffe3e3;color:#a40000">품절</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
    ((st.low||[]).length?(st.low||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#fff4d6;color:#8a6d00">부족</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
    (!(st.soldout||[]).length&&!(st.low||[]).length?'<tr><td colspan="3" class="empty">재고 부족·품절 없음</td></tr>':'')+
@@ -225,6 +225,7 @@ $('importFile').onchange=async e=>{
   revision=result.revision;await load();alert('백업 데이터를 클라우드에 복원했습니다.');
  }catch(err){alert('JSON 복원 실패: '+(err.message||err))}finally{e.target.value=''}
 };
+</html>
 
 const MOCK={ok:true,syncedAtKst:'12-02 12:55',today:'2026-12-02',orderCount:462,
  windows:{today:{label:'오늘',orders:12,items:13,ordered:268900,paid:268900,actual:231500,refund:0},
