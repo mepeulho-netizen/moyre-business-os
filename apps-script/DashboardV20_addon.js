@@ -647,6 +647,23 @@
 
   renderFinance = function () { renderFinanceV20(); };
 
+  /* ── 상단 안내문·탭 딥링크 ─────────────────────────────── */
+  function refreshNotice() {
+    var el = document.getElementById('dataNotice');
+    if (!el) return;
+    var rows = weekAutoRows();
+    if (!rows.length) return;
+    var rev = rows.reduce(function (a, r) { return a + (Number(r.revenue) || 0); }, 0);
+    var lbl = labelOfWeek(currentWeekStart());
+    el.innerHTML = '<b>' + lbl + '</b> 자동 연동 중입니다 (월요일~지금, 실결제 기준 · 5분마다 갱신). '
+      + '이번 주 4채널 합산 <b>' + won(rev) + '</b> · 과거에 직접 입력한 주차는 그대로 보존됩니다.';
+  }
+
+  window.addEventListener('message', function (e) {
+    if (!e || !e.data || e.data.moyre !== 1) return;
+    if (e.data.action === 'tab' && e.data.tab) { try { openTab(String(e.data.tab)); } catch (err) { } }
+  });
+
   /* ── render 후크 ───────────────────────────────────────── */
   var _render = render;
   render = function () {
@@ -654,6 +671,7 @@
     try { if (document.getElementById('finance') && document.getElementById('finance').classList.contains('active')) renderFinanceV20(); } catch (e) { }
     try { dressAll(document); } catch (e) { }
     try { renderWeekAuto(); } catch (e) { console.warn('weekAuto', e); }
+    try { refreshNotice(); } catch (e) { }
     try { dressAll(document); } catch (e) { }
   };
 

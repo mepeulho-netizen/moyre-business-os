@@ -1,4 +1,4 @@
-# 카페24 실시간 연동 (Apps Script 쪽 소스 보관용)
+# MOYRE OS 백엔드 소스 보관용 (Apps Script)
 
 이 폴더는 MOYRE Business OS의 Apps Script 프로젝트에 들어 있는 백엔드 소스를 그대로 복사해 둔 백업입니다.
 Apps Script 편집기(`script.google.com`)에 접속할 수 없을 때 원본 확인·복구용으로 씁니다.
@@ -6,34 +6,49 @@ Apps Script 편집기(`script.google.com`)에 접속할 수 없을 때 원본 �
 | 파일 | 역할 |
 |---|---|
 | `Cafe24Api.gs` | 카페24 OAuth 토큰 발급·자동 갱신, 주문/상품 조회, 4개 카테고리 집계 스냅샷(`daily`·`sums` 포함), 5분 자동 동기화 트리거 |
+| `MarketApi.gs` | 쿠팡·스마트스토어 실시간 연동 — Lightsail 중계 서버(`https://15.165.220.18.sslip.io`) 경유, 3채널 병합(`readChannelsRealtime`), 5분 동기화(`marketSyncJob`), 오너 전용 `syncChannelsNow`/`marketSetup` |
+| `MarketApi.txt` | `MarketApi.gs`의 평문 사본 — Apps Script 편집기에 **Ctrl+A → Ctrl+V로 붙여넣기** 할 때만 쓴다(편집기 코드 영역은 파일 업로드를 지원하지 않음). 고칠 때는 `.gs`와 `.txt`를 함께 갱신한다. |
 | `Setup.gs` | 최초 1회용 도우미(인증 코드 교환, API 응답 확인). 설정이 끝나면 지워도 됩니다. |
+| `Code.gs` (보관 안 함) | 로그인·저장·백업·doPost 라우터. 85KB라 이 폴더에는 사본이 없고 편집기에서 직접 관리한다. |
 
-## 동작 방식
+## doPost 허용 함수 (v19)
+`login, logout, readData, saveData, backupNow, embeddedDashboard, readCafe24Realtime, syncCafe24Now, readChannelsRealtime, syncChannelsNow, marketSetup`
+
+- 조회(`readCafe24Realtime`, `readChannelsRealtime`): 로그인한 모든 계정(owner/taewon/manager)
+- 동기화(`syncCafe24Now`, `syncChannelsNow`, `marketSetup`): 오너 전용
+
+## MarketApi.gs 동작 방식
+- 인증: `PROXY_URL` · `PROXY_AUTH_TOKEN`을 **스크립트 속성**에만 저장(코드 하드코딩 없음). 최초 1회 `marketSetup(오너토큰, 프록시주소, 프록시토큰)`을 호출하면 속성 저장 + 5분 트리거 등록 + 첫 동기화까지 끝난다.
+- 수집: `/coupang/orders/summary?days=8`, `/coupang/products?stock=true`, `/naver/orders?days=8`, `/naver/products` (8일 = 오늘 + 어제까지 7일)
+- 저장: 숨김 시트 `__MOYRE_MARKET` + CacheService(6시간). 화면은 저장된 스냅샷을 읽는다.
+- 갱신: `marketSyncJob` 5분 트리거(2026-12-04 등록) · 화면 [지금 동기화]는 `syncChannelsNow`(카페24+마켓 동시 갱신, 약 45초)
+- 매출 기준: 자사몰=주문금액, 쿠팡=결제금액(상품가+배송비), 스마트스토어=결제금액, 취소·반품 제외
+- 상태 건수 기준: 카페24=최근 30일 주문의 현재 상태, 쿠팡·스마트스토어=조회 구간(최근 8일)의 상태
+
+## 카페24 실시간 (Cafe24Api.gs)
 - 인증: 카페24 개발자센터 앱 `MOYRE Business OS`(Client ID `XmQ4RxFeCCiEDPKuwLAIQE`) / Redirect URI `https://moyre.co.kr`
 - 토큰: 액세스 2시간, 리프레시 2주. 만료 3분 전에 자동으로 `refresh_token` 갱신.
 - Client ID·Secret·토큰은 Apps Script **스크립트 속성**(`CAFE24_*`)에만 저장한다. 코드에는 비밀값이 없다.
 - 수집: `/api/v2/admin/orders`(최근 30일, `embed=items`) + `/api/v2/admin/products`(`embed=variants`)
-- 저장: 스프레드시트 숨김 시트 `__MOYRE_CAFE24` + CacheService(6시간). 화면은 저장된 스냅샷을 읽으므로 빠르다.
+- 저장: 스프레드시트 숨김 시트 `__MOYRE_CAFE24` + CacheService(6시간).
 - 갱신: `cafe24SyncJob` 트리거를 5분마다 실행(2026-12-02 등록). 화면의 [지금 동기화]는 오너 전용.
 
-## 카페24 API v2 응답 필드 (2026-12-02 실제 응답으로 확인)
+### 카페24 API v2 응답 필드 (2026-12-02 실제 응답으로 확인)
 - 주문 금액: `initial_order_amount` / `actual_order_amount` 안의 `order_price_amount`(주문금액) · `payment_amount`(결제금액) · `points_spent_amount` · `shipping_fee`
 - 주문 상태: 주문 레벨에는 없고 **품주(item)의 `order_status`** 로 온다 (`N00` 입금전 `N10` 상품준비중 `N20` 배송준비중 `N21` 배송대기 `N22` 배송보류 `N30` 배송중 `N40` 배송완료 `N50` 구매확정, 취소 `C*`, 반품 `R*`, 교환 `E*`)
 - 취소 여부: 주문 `canceled`(T/F), 품주 상태 `C*`
 - 결제수단: `payment_method`(코드 배열), `payment_method_name`(한글 배열), `payment_gateway_names`
 - 재고: 상품 `variants[]` 의 `quantity`(재고수량) `use_inventory`(T/F) `display_soldout`(T/F) `inventory_control_type`
 
-## 집계 4개 카테고리
+### 집계 4개 카테고리
 1. **판매 채널** — 상품코드 `P000000Z`(태원빠 공구)와 그 외(자사몰 일반) 분리. 주문·수량·주문금액·실결제·비중(최근 30일, 취소·반품 제외).
 2. **결제·정산** — 결제수단별 건수·주문금액·결제금액·실결제·포인트(최근 30일).
 3. **상품·옵션** — 상품명+옵션 단위 수량·매출액·비중 순위(상위 30).
 4. **물류·재고** — 입금전·배송준비중·배송대기·배송보류·배송중 건수 + 품절/재고부족/재고관리 미사용 품목.
 
-스냅샷에는 위 4개 외에 `daily`(최근 30일 일별 주문·주문금액·결제금액)와 `sums`(30일 합계·취소 건수)가 함께 담긴다. 화면은 `daily`로 오늘·최근 7일(어제까지)을 계산한다.
+스냅샷에는 위 4개 외에 `daily`(최근 30일 일별 주문·주문금액·결제금액)와 `sums`(30일 합계·취소 건수)가 함께 담긴다.
 
-## doPost 액션과 권한
-- `readCafe24Realtime(token)` — 저장된 스냅샷 반환. **로그인한 모든 계정(owner/taewon/manager)**
-- `syncCafe24Now(token)` — 즉시 동기화 후 스냅샷 반환. **오너 전용**
-- `cafe24Redeem` — 인증 코드 교환용. 테스트 후 `Code.gs` 허용 목록에서 제거함(v18). 다시 인증이 필요하면 허용 목록에 한 번 넣고 배포한 뒤 `cafe24Redeem(오너토큰, 코드)`를 호출하고 다시 제거한다.
-
-기존 `login/logout/readData/saveData/backupNow/embeddedDashboard`는 그대로 둔다.
+## doPost 액션과 권한 (카페24)
+- `readCafe24Realtime(token)` — 저장된 스냅샷 반환. 로그인한 모든 계정
+- `syncCafe24Now(token)` — 즉시 동기화 후 스냅샷 반환. 오너 전용
+- `cafe24Redeem` — 인증 코드 교환용. 테스트 후 `Code.gs` 허용 목록에서 제거함(v18). 다시 인증이 필요하면 허용 목록에 한 번 넣고 배포한 뒤 호출하고 다시 제거한다.
