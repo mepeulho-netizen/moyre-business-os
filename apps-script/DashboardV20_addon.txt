@@ -441,6 +441,92 @@
       + '<div class="panel" style="margin-top:14px"><h3>손익분기점(BEP) · 목표 역산</h3><div id="finBep"></div></div>';
   }
 
+  /* ── 월별 목표 달성률 (월별 목표·데일리 리마인드 탭) ─────────── */
+  var goalSelMonth = '';
+  function goalCurMonth() { var d = finTodayKst(); return d.getFullYear() + '-' + finPad(d.getMonth() + 1); }
+  function goalYm(v) {
+    var m = String(v || '').trim().replace(/\./g, '-').replace(/\s/g, '');
+    if (/^\d{4}-\d{1,2}$/.test(m)) { var p = m.split('-'); m = p[0] + '-' + finPad(+p[1]); }
+    return /^\d{4}-\d{2}$/.test(m) ? m : '';
+  }
+  function goalMonths() {
+    var out = [];
+    (state.roadmap || []).forEach(function (r) {
+      var m = goalYm(r && r[0]);
+      if (m && out.indexOf(m) < 0) out.push(m);
+    });
+    var cur = goalCurMonth();
+    if (out.indexOf(cur) < 0) out.push(cur);
+    out.sort();
+    return out;
+  }
+  function goalOf(ym) {
+    var hit = null;
+    (state.roadmap || []).forEach(function (r) { if (!hit && r && goalYm(r[0]) === ym) hit = r; });
+    var v = hit ? Number(hit[1]) : 0;
+    if (isFinite(v) && v > 0) return { goal: v, fromRoadmap: true };
+    return { goal: Number(state.settings && state.settings.monthlyGoal) || 0, fromRoadmap: false };
+  }
+  function goalRev(ym) {
+    return (state.records || []).filter(function (r) { return recMonth(r) === ym; })
+      .reduce(function (a, r) { return a + (Number(r.revenue) || 0); }, 0);
+  }
+  function goalShell() {
+    var sec = document.getElementById('planning');
+    if (!sec || sec.getAttribute('data-goal') === '1') return;
+    sec.setAttribute('data-goal', '1');
+    var p = document.createElement('div');
+    p.className = 'panel';
+    p.id = 'goalPanel';
+    p.style.marginBottom = '14px';
+    p.innerHTML = '<div class="row" style="justify-content:space-between;align-items:flex-end;gap:10px">'
+      + '<div><h3 style="margin:0">월별 목표 달성률</h3><div class="miniNote">그 달 누적 실적(자동 연동 주차 포함) ÷ 그 달 목표 매출</div></div>'
+      + '<label class="field" style="max-width:180px">기준 월<select id="goalMonthSel" onchange="goalMonthSet(this.value)"></select></label></div>'
+      + '<div id="goalBody"></div>';
+    sec.insertBefore(p, sec.firstChild);
+  }
+  function goalCard(label, value, color, note) {
+    return '<div style="border:1px solid var(--line);border-radius:12px;padding:14px 16px">'
+      + '<div class="miniNote" style="font-size:12.5px">' + label + '</div>'
+      + '<div style="font-size:23px;font-weight:800;margin-top:7px;letter-spacing:-.5px;' + (color ? 'color:' + color : '') + '">' + value + '</div>'
+      + (note ? '<div class="miniNote" style="margin-top:5px">' + note + '</div>' : '')
+      + '</div>';
+  }
+  function renderPlanningGoal() {
+    goalShell();
+    var box = document.getElementById('goalBody');
+    if (!box) return;
+    var months = goalMonths();
+    if (!goalSelMonth || months.indexOf(goalSelMonth) < 0) goalSelMonth = months.indexOf(goalCurMonth()) >= 0 ? goalCurMonth() : months[months.length - 1];
+    var sel = document.getElementById('goalMonthSel');
+    if (sel) {
+      var key = months.join(',');
+      if (sel.getAttribute('data-months') !== key) {
+        sel.innerHTML = months.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('');
+        sel.setAttribute('data-months', key);
+      }
+      if (document.activeElement !== sel && sel.value !== goalSelMonth) sel.value = goalSelMonth;
+    }
+    var ym = goalSelMonth, rev = goalRev(ym), g = goalOf(ym), goal = g.goal;
+    var rate = goal > 0 ? rev / goal * 100 : 0;
+    var left = goal - rev;
+    var done = goal > 0 && rev >= goal;
+    var barW = goal > 0 ? Math.max(0, Math.min(100, rate)) : 0;
+    box.innerHTML =
+      '<div class="row" style="justify-content:space-between;align-items:baseline;gap:10px;margin-top:16px">'
+      + '<div><span class="pill">' + ym + '</span> <b style="font-size:36px;letter-spacing:-1.5px;' + (done ? 'color:#0b986c' : '') + '">' + (goal > 0 ? rate.toFixed(1) + '%' : '—') + '</b> <span class="muted" style="font-size:14px">목표 달성률</span></div>'
+      + '<div class="muted" style="font-size:14px">' + (goal > 0 ? '목표 ' + won(goal) + ' 중 ' + won(rev) : '이 달 목표 매출이 설정되지 않았습니다') + '</div></div>'
+      + '<div style="height:18px;background:#eef2f8;border-radius:999px;overflow:hidden;margin-top:12px">'
+      + '<div style="height:100%;width:' + barW.toFixed(1) + '%;background:' + (done ? 'linear-gradient(90deg,#0b986c,#12b981)' : 'linear-gradient(90deg,#425be8,#7b93ff)') + ';border-radius:999px;transition:width .3s"></div></div>'
+      + '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="miniNote">0원</span><span class="miniNote">' + (goal > 0 ? won(goal) : '목표 미설정') + '</span></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px">'
+      + goalCard('현재 누적 매출', won(rev), '', ym + ' 실적 합계')
+      + goalCard('목표 매출', goal > 0 ? won(goal) : '미설정', '', g.fromRoadmap ? '로드맵 ' + ym + ' 목표' : '설정 · 월 매출목표')
+      + goalCard(left > 0 ? '목표까지 남은 금액' : '목표 초과 달성', goal > 0 ? (left > 0 ? won(left) : '+' + won(-left)) : '—', left > 0 ? '' : '#0b986c', goal > 0 ? '달성률 ' + rate.toFixed(1) + '%' : '')
+      + '</div>';
+  }
+  window.goalMonthSet = function (v) { if (!v) return; goalSelMonth = v; renderPlanningGoal(); };
+
   function renderFinanceV20() {
     buildFinanceShell();
     var d = finCalc();
@@ -595,6 +681,7 @@
     try { dressAll(document); } catch (e) { }
     try { renderWeekAuto(); } catch (e) { console.warn('weekAuto', e); }
     try { refreshNotice(); } catch (e) { }
+    try { renderPlanningGoal(); } catch (e) { console.warn('goalPanel', e); }
     try { dressAll(document); } catch (e) { }
   };
 
