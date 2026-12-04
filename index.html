@@ -80,7 +80,7 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
    <div class="syncbar">
      <div><h2>실시간 채널 <span style="font-size:15px;color:#5b6b82;font-weight:800">자사몰 · 쿠팡 · 스마트스토어</span></h2>
        <div class="when" id="cafeWhen">불러오는 중...</div>
-       <div class="basis">최근 7일 = 어제까지 7일 · 5분마다 자동 갱신 · 취소·반품 제외</div>
+       <div class="basis">최근 7일 = 어제까지 7일 · 5분마다 자동 갱신 · 쿠팡·스마트스토어는 취소·반품 제외</div>
      </div>
      <div><button id="cafeSync">지금 동기화</button> <button id="cafeReload" style="background:#41577f">새로고침</button></div>
    </div>
@@ -277,7 +277,7 @@ async function load(){
   const iframe=$('dashboard');
   iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
   iframe.srcdoc=toUtf8(DASHBOARD_B64);
-  if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels()},120000);
+  if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels();else refreshLedgerIfChanged()},120000);
  }catch(err){showError(err)}
 }
 window.addEventListener('message',e=>{
@@ -286,7 +286,27 @@ window.addEventListener('message',e=>{
   if(conflicted){status('충돌로 저장 중단',true);return}
   queued=e.data.payload;flush();
  }
+ if(e.data.action==='reload'){load();return}
+ if(e.data.action==='sync'){
+  if(auth.user!=='owner'){alert('동기화는 오너 계정만 실행할 수 있습니다.');return}
+  syncChannels().then(()=>load()).catch(()=>{});return;
+ }
 });
+/* 주간 자동 연동: 다른 화면/탭에서 원장이 갱신되면 조용히 다시 불러온다(입력 중이면 건너뜀) */
+async function refreshLedgerIfChanged(){
+ if(!auth||busy||queued!==null||conflicted)return;
+ try{
+  const iframe=$('dashboard');
+  if(!document.hidden){
+   try{const doc=iframe.contentDocument;const el=doc&&doc.activeElement;if(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))return;}catch(_){}
+  }
+  const result=await run('readData',auth.token);
+  if(Number(result.revision)===Number(revision))return;
+  revision=result.revision;
+  iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');
+  status('✓ 주간 자동 연동 반영 · 버전 '+revision);
+ }catch(err){}
+}
 async function flush(){
  if(busy||!auth||queued===null||conflicted)return;
  busy=true;const snapshot=queued;queued=null;status('서버에 저장 중...');
