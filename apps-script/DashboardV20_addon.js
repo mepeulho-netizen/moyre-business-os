@@ -438,90 +438,8 @@
       + ' </div><div id="finSim" style="margin-top:14px"></div></div>'
       + '</div>'
       + '<div class="panel" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">월 고정비 상세</h3><button class="btn" onclick="finAddCost()">+ 항목 추가</button></div><div id="finFixed" style="margin-top:10px"></div></div>'
-      + '<div class="panel" style="margin-top:14px"><h3>손익분기점(BEP) · 목표 역산</h3><div id="finBep"></div></div>'
-      + '<div class="panel" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px">'
-      + ' <div><h3 style="margin:0">월별 정산·마감 체크리스트</h3><div class="miniNote">대표와 오너(태원)가 같은 원장으로 실시간 공유합니다.</div></div>'
-      + ' <label class="field" style="max-width:200px">월 선택<input type="month" id="finCheckMonth" onchange="finCheckMonthSet(this.value)"></label></div>'
-      + ' <div id="finChecklist" style="margin-top:12px"></div>'
-      + ' <div class="row" style="gap:8px;margin-top:10px"><input id="finCheckNew" placeholder="추가할 체크 항목 (예: 반품 정산서 확인)" style="flex:1;min-width:220px;padding:9px;border:1px solid #dfe5ed;border-radius:8px"><button class="btn" onclick="finCheckAdd()">+ 항목 추가</button></div>'
-      + '</div>';
+      + '<div class="panel" style="margin-top:14px"><h3>손익분기점(BEP) · 목표 역산</h3><div id="finBep"></div></div>';
   }
-
-  /* ── 월별 정산·마감 체크리스트 ─────────────────────────── */
-  var finCheckMonth = '';
-  var FIN_CHECK_DEFAULT = [
-    '① 3채널(자사몰·쿠팡·스마트스토어) 정산 입금 확인',
-    '② 월간 광고비(메타·쿠팡·네이버) 입력 마감',
-    '③ 월 고정비(인건비·임대료·서버비 등) 집행 확인',
-    '④ 제품 원가(내용물·부자재) 및 재고 실사 점검',
-    '⑤ 세금계산서·부가세 자료 정리',
-    '⑥ 지분(51:49) 정산 및 배분 확인'
-  ];
-  function finCurMonth() { var d = finTodayKst(); return d.getFullYear() + '-' + finPad(d.getMonth() + 1); }
-  function finCheckStore() {
-    if (!state.monthlyChecklists || typeof state.monthlyChecklists !== 'object') state.monthlyChecklists = {};
-    return state.monthlyChecklists;
-  }
-  function finCheckList(ym, create) {
-    var store = finCheckStore();
-    if (!store[ym] && create) {
-      store[ym] = FIN_CHECK_DEFAULT.map(function (t, i) { return { id: 'd' + (i + 1), text: t, done: false, memo: '' }; });
-    }
-    return store[ym] || [];
-  }
-  function renderFinanceChecklist() {
-    var box = document.getElementById('finChecklist');
-    if (!box) return;
-    if (!finCheckMonth) finCheckMonth = finCurMonth();
-    var mEl = document.getElementById('finCheckMonth');
-    if (mEl && document.activeElement !== mEl && mEl.value !== finCheckMonth) mEl.value = finCheckMonth;
-    var items = finCheckList(finCheckMonth, true);
-    var done = items.filter(function (x) { return x.done; }).length;
-    box.innerHTML = '<div class="row" style="justify-content:space-between;padding:6px 0"><b>' + finCheckMonth + ' 마감 체크</b><span class="pill">' + done + ' / ' + items.length + ' 완료</span></div>'
-      + (items.length ? items.map(function (it) {
-        return '<div style="border-top:1px solid var(--line);padding:9px 0">'
-          + '<div class="row" style="gap:10px;align-items:flex-start">'
-          + '<input type="checkbox" style="width:20px;height:20px;margin-top:2px" ' + (it.done ? 'checked' : '') + ' onchange="finCheckToggle(\'' + it.id + '\',this.checked)">'
-          + '<div style="flex:1"><div style="font-weight:700;' + (it.done ? 'color:#5d6d86;text-decoration:line-through' : '') + '">' + esc(it.text) + '</div>'
-          + '<input value="' + esc(it.memo || '') + '" placeholder="메모 (정산 금액·담당자 등)" style="width:100%;margin-top:5px;padding:6px 8px;border:1px solid #dfe5ed;border-radius:7px;font-size:13px" onchange="finCheckMemo(\'' + it.id + '\',this.value)"></div>'
-          + '<button class="btn xs danger" onclick="finCheckDel(\'' + it.id + '\')">삭제</button></div></div>';
-      }).join('') : '<p class="muted">항목이 없습니다. 아래에서 추가하세요.</p>')
-      + '<p class="chartcaption">체크·메모는 공용 원장(state.monthlyChecklists["YYYY-MM"])에 저장되어 대표·오너가 같은 화면을 봅니다.</p>';
-  }
-
-  window.finCheckMonthSet = function (v) { if (!v) return; finCheckMonth = v; finCheckList(v, true); persist(); renderFinanceChecklist(); };
-  window.finCheckToggle = function (id, done) {
-    var items = finCheckList(finCheckMonth, true);
-    var it = items.filter(function (x) { return x.id === id; })[0];
-    if (!it) return;
-    it.done = !!done; it.updatedAt = new Date().toISOString();
-    persist(); renderFinanceChecklist();
-  };
-  window.finCheckMemo = function (id, v) {
-    var items = finCheckList(finCheckMonth, true);
-    var it = items.filter(function (x) { return x.id === id; })[0];
-    if (!it) return;
-    it.memo = String(v || '').slice(0, 300); it.updatedAt = new Date().toISOString();
-    persist();
-  };
-  window.finCheckAdd = function () {
-    var el = document.getElementById('finCheckNew');
-    var text = (el && el.value || '').trim();
-    if (!text) { alert('추가할 항목을 입력하세요.'); return; }
-    var items = finCheckList(finCheckMonth, true);
-    items.push({ id: 'c' + Date.now().toString(36), text: text.slice(0, 120), done: false, memo: '' });
-    if (el) el.value = '';
-    persist(); renderFinanceChecklist();
-  };
-  window.finCheckDel = function (id) {
-    var items = finCheckList(finCheckMonth, true);
-    var it = items.filter(function (x) { return x.id === id; })[0];
-    if (!it) return;
-    if (!confirm('「' + it.text + '」 항목을 삭제할까요?')) return;
-    var store = finCheckStore();
-    store[finCheckMonth] = items.filter(function (x) { return x.id !== id; });
-    persist(); renderFinanceChecklist();
-  };
 
   function renderFinanceV20() {
     buildFinanceShell();
@@ -548,7 +466,6 @@
     renderFinSim(d);
     renderFinFixed(d);
     renderFinBep(d);
-    renderFinanceChecklist();
   }
 
   function renderFinSim(d) {
