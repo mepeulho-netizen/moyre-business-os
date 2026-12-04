@@ -350,6 +350,12 @@ function weeklyStockItems_(cafeStock) {
 }
 
 function weeklyStockAlertJob(cafeStock) {
+  // 2026-12-04 사장님 요청: 각 채널(카페24·쿠팡·스마트스토어)의 자체 재고 알림을 쓰므로 자동 카톡 발송은 끈다.
+  // 재고·매출 동기화(weeklyCafePull_ / weeklyMergeRows_)는 그대로 돌아간다.
+  return { ok: true, sent: false, skipped: '품절 알림 사용 안 함 (채널 자체 알림 사용)' };
+}
+
+function weeklyStockAlertJobLegacy(cafeStock) {
   const out = { ok: false, sent: false };
   let data = null;
   try { data = readRaw_().data; } catch (e) { out.error = e.message; return out; }
@@ -428,7 +434,8 @@ function weeklyAfterSync_() {
   let cafe = null;
   try { cafe = weeklyCafePull_(weeklyAddDays_(today, -7), today); } catch (e) { Logger.log('weekly cafe pull: ' + (e.message || e)); }
   try { out.ledger = weeklyLedgerSync(cafe); } catch (e) { out.ledger = { ok: false, error: e.message }; Logger.log('weekly ledger: ' + e.message); }
-  try { out.stock = weeklyStockAlertJob(cafe ? cafe.stock : null); } catch (e) { out.stock = { ok: false, error: e.message }; Logger.log('weekly stock: ' + e.message); }
+  // 품절·재고부족 자동 카톡은 사용하지 않는다(2026-12-04 요청). 실시간 매출·재고 동기화만 유지.
+  out.stock = { ok: true, skipped: '품절 알림 사용 안 함' };
   return out;
 }
 

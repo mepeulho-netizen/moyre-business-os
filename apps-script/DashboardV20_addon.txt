@@ -855,6 +855,27 @@
     document.head.appendChild(st);
   }
 
+  /* ── 경영 대시보드 기간 선택칸: 더 크고 또렷하게 (인디고 강조) ── */
+  function dashCss() {
+    if (document.getElementById('dashV24Css')) return;
+    var st = document.createElement('style');
+    st.id = 'dashV24Css';
+    st.textContent = [
+      '.periodbar{background:linear-gradient(135deg,#eef2ff 0%,#e6ecff 55%,#eef6ff 100%);border:1px solid #c3d0ff;border-radius:18px;padding:20px 26px;gap:18px;box-shadow:0 6px 24px #425be81f}',
+      '.periodbar>div{flex:1 1 auto;min-width:0}',
+      '.periodbar .field{min-width:300px;font-size:13.5px;font-weight:800;color:#3b4a86;gap:9px}',
+      '.periodbar .field select{height:48px;min-width:280px;font-size:15.5px;font-weight:800;color:#1f2f6b;border:2px solid #b9c7ff;background:#fff;border-radius:12px;padding:0 16px;box-shadow:0 2px 8px #425be81a}',
+      '.periodbar .field select:focus{outline:3px solid #b4c1ff}',
+      '#aggUnits{background:#dde5ff;border-radius:13px;padding:6px;gap:8px;flex-wrap:wrap}',
+      '#aggUnits button{font-size:15px;font-weight:800;padding:11px 22px;border-radius:10px;color:#38477f}',
+      '#aggUnits button:hover{background:#d0dbff}',
+      '#aggUnits button.active{background:linear-gradient(135deg,#425be8,#6b7dff);color:#fff;box-shadow:0 4px 14px #425be866}',
+      '.periodbar .aggcap{font-size:12.5px;color:#4c5b87}',
+      '@media(max-width:900px){.periodbar .field,.periodbar .field select{min-width:0;width:100%}}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
   function mountSalesTab() {
     var sec = document.getElementById('data');
     if (!sec) return;
@@ -1065,6 +1086,7 @@
   /* ── 시작 ─────────────────────────────────────────────── */
   function boot() {
     try { splitCostField(); } catch (e) { }
+    try { dashCss(); } catch (e) { }
     try { mountPanel(); renderWeekAuto(); } catch (e) { }
     try { mountSalesTab(); renderSales(); } catch (e) { console.warn('salesTab', e); }
     try { dressAll(document); } catch (e) { }
