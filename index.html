@@ -131,9 +131,10 @@ const DEEP_UNITS=['all','day','week','month','quarter','year'];
 function dashUnit(){const h=(location.hash||'').replace(/^#/,'').trim();return DEEP_UNITS.indexOf(h)>=0?h:''}
 function dashboardHtml(){
  const html=toUtf8(DASHBOARD_B64);
+ if(html.indexOf('</body>')<0)return html;
  const u=dashUnit();
- if(!u||html.indexOf('</body>')<0)return html;
- const inject='<script>setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900)<\/script>';
+ const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
+ const inject='<script>(function(){var o=window.setAggUnit;window.setAggUnit=function(u){if(o)o(u);try{var s=document.getElementById("aggPeriod");if(s){var lb=s.closest("label")||s;if(u==="day"){s.disabled=true;lb.style.display="none"}else{lb.style.display=""}}}catch(e){}};'+deep+'})()<\/script>';
  return html.replace('</body>',inject+'</body>');
 }
 function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
