@@ -224,7 +224,7 @@
       + '  <label class="field" style="max-width:220px">품절 알림 기준 (개 이하)<input type="number" min="0" id="stockThreshold"></label>'
       + '  <button class="btn primary" onclick="weekAutoSaveSettings()">수수료율·기준 저장</button>'
       + '  <span class="miniNote" id="weekAutoSaved"></span></div>'
-      + ' <p class="chartcaption">매출 = 자사몰 실결제결제액 · 쿠팡·스마트스토어 결제금액 (취소·반품 제외). 판매수수료는 위 비율로 계산한 추정치이며, 실제 정산액은 채널 정산서 기준입니다. '
+      + ' <p class="chartcaption">매출 = 자사몰 실결제액 · 쿠팡·스마트스토어 결제금액 (취소·반품 제외). 판매수수료는 위 비율로 계산한 추정치이며, 실제 정산액은 채널 정산서 기준입니다. '
       + '광고비는 이 표에서 직접 넣으면 다음 자동 갱신에서도 지워지지 않습니다. 과거에 직접 입력한 주차는 자동 연동이 건드리지 않습니다.</p>'
       + '</div>';
   }
@@ -365,7 +365,13 @@
     while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; }
     return y + '-' + finPad(m);
   }
+  function weekMonth(ws) {
+    var d = new Date(Date.UTC(+ws.slice(0, 4), +ws.slice(5, 7) - 1, +ws.slice(8, 10) + 3));
+    return d.getUTCFullYear() + '-' + finPad(d.getUTCMonth() + 1);
+  }
   function recMonth(r) {
+    // 자동 연동 주차는 주차 이름(목요일)이 속한 달로 센다 (예: 11/30~12/06 → 12월)
+    if (r && r.weekStart) return weekMonth(r.weekStart);
     if (r && r.date) { var t = aggParse(r.date); if (t) return t.y + '-' + finPad(t.m); }
     var a = aggDateOf(r);
     return a ? a.y + '-' + finPad(a.m) : '';
