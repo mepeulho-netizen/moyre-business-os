@@ -1,11 +1,13 @@
-/* ── MOYRE Dashboard v24 add-on ─────────────────────────────────────────────
+/* ── MOYRE Dashboard v25 add-on ─────────────────────────────────────────────
  *  1) SKU 원가를 내용물/부자재로 분리(총 원가는 기존 계산에 그대로 사용)
  *  2) 주간(월~일) 자동 연동 원장 패널: 채널별 실결제·수수료·정산·광고비
  *  3) 채널별 판매수수료율 / 품절 알림 기준 편집
  *  4) 매출·광고 실적 탭: 주차 그룹(요약+펼침) · 월/채널 필터 · 구간 합계 카드
  *     · 채널 확장(자사몰 일반·태원빠 공구·스마트스토어·쿠팡·기타)
  *     · 광고비 인라인 수정(콤마) · ROAS·광고비율·추정 공헌이익 즉시 재계산
- *  5) 월별 목표 달성률: 고정 월 목표 100,000,000원(수정 불가) 기준
+ *  5) 월별 목표 달성률: 아래 '매출 목표 로드맵'의 해당 월 목표를 그대로 사용(수정 불가)
+ *  6) 로드맵 표의 '월 목표 매출'도 읽기 전용 고정 텍스트(핵심 과제만 수정 가능)
+ *  7) 건당 물류·택배비 2,340원(택배 1,900 + 박스 140 + 포장 300) — 저장된 2,050원은 1회 자동 교체
  *  기존 코드는 건드리지 않고 필요한 함수만 덮어쓴다.
  * ------------------------------------------------------------------------- */
 (function () {
@@ -54,6 +56,26 @@
     if (changed) { try { persist(); } catch (e) { } }
     return changed;
   }
+
+  /* ── 건당 물류·택배비 실측치 적용(1회) ────────────────────
+   *  택배 1,900 + 박스 140 + 포장 300 = 2,340원.
+   *  저장된 값이 구 기본값(2,050 / 2,120)이면 2,340으로 바꾸고,
+   *  사용자가 직접 넣은 다른 값은 그대로 둔다(1회만 검사).
+   * ------------------------------------------------------------ */
+  var SHIP_PER_ORDER = 2340;
+  var SHIP_VERSION = 'measured-2026-12-04';
+  function migrateShipping() {
+    if (!state.settings || !salesInited) return false;   // 클라우드 원장을 받기 전에는 저장하지 않는다(빈 원장 저장 방지)
+    var s = state.settings, v = Number(s.shippingCost), changed = false;
+    if (s.shipVersion !== SHIP_VERSION) {
+      if (!isFinite(v) || v === 0 || v === 2050 || v === 2120) { s.shippingCost = SHIP_PER_ORDER; changed = true; }
+      s.shipVersion = SHIP_VERSION;
+      changed = true;
+    }
+    if (changed) { try { persist(); } catch (e) { } }
+    return changed;
+  }
+  function shipPerOrder() { var v = Number(state.settings && state.settings.shippingCost); return isFinite(v) && v >= 0 ? v : SHIP_PER_ORDER; }
 
   // 채널을 모르는 옛 호출(합계·손익 패널)에는 매출 가중 평균 수수료율을 적용해 합계가 채널별 합과 맞도록 한다.
   function blendRate() {
@@ -438,7 +460,7 @@
       var rate = r.autoSync ? (Number(r.feeRate) || feeRateOf(chan)) : feeRateOf(chan);
       var f = v * rate / 100;
       var g = r.detailCost ? (Number(r.goodsCost) || 0) : calculate(v, 0, chan).goods;
-      var s = r.detailCost ? (Number(r.shippingCost) || 0) : (Number(r.orders) || 0) * (Number(state.settings.shippingCost) || 0);
+      var s = r.detailCost ? (Number(r.shippingCost) || 0) : (Number(r.orders) || 0) * shipPerOrder();
       if (!r.detailCost) est++;
       rev += v; fee += f; goods += g; ship += s; ads += Number(r.adSpend) || 0; orders += Number(r.orders) || 0;
       var c = byChannel[chan] || (byChannel[chan] = { revenue: 0, fee: 0, orders: 0 });
@@ -497,11 +519,14 @@
     out.sort();
     return out;
   }
-  // 목표는 화면에서 바꿀 수 없는 고정값(100,000,000원)이다.
-  var GOAL_FIXED = 100000000;
-  function goalFixed() { return GOAL_FIXED; }
+  // 목표 매출은 아래 '매출 목표 로드맵' 표의 해당 월 목표를 그대로 쓴다(화면에서 수정 불가).
   function goalOf(ym) {
-    return { goal: goalFixed(), fromRoadmap: false, fixed: true, ym: ym };
+    var goal = 0, fromRoadmap = false, label = '';
+    (state.roadmap || []).forEach(function (r) {
+      if (fromRoadmap) return;
+      if (goalYm(r && r[0]) === ym) { goal = Number(r[1]) || 0; fromRoadmap = true; label = String((r && r[0]) || ''); }
+    });
+    return { goal: goal, fromRoadmap: fromRoadmap, label: label, fixed: true, ym: ym };
   }
   function goalRev(ym) {
     return (state.records || []).filter(function (r) { return recMonth(r) === ym; })
@@ -516,8 +541,8 @@
     p.id = 'goalPanel';
     p.style.marginBottom = '14px';
     p.innerHTML = '<div class="row" style="justify-content:space-between;align-items:flex-end;gap:10px">'
-      + '<div><h3 style="margin:0">월별 목표 달성률</h3><div class="miniNote">그 달 누적 실적(자동 연동 주차 포함) ÷ 고정 월 목표 매출</div></div>'
-      + '<span class="tag" style="font-size:11px;padding:7px 10px">고정 월 목표 ' + won(GOAL_FIXED) + ' · 수정 불가</span>'
+      + '<div><h3 style="margin:0">월별 목표 달성률</h3><div class="miniNote">그 달 누적 실적(자동 연동 주차 포함) ÷ 아래 로드맵의 해당 월 목표 매출</div></div>'
+      + '<span class="tag" style="font-size:11px;padding:7px 10px">로드맵 월 목표 기준 · 수정 불가</span>'
       + '<label class="field" style="max-width:180px">기준 월<select id="goalMonthSel" onchange="goalMonthSet(this.value)"></select></label></div></div>'
       + '<div id="goalBody"></div>';
     sec.insertBefore(p, sec.firstChild);
@@ -552,17 +577,75 @@
     box.innerHTML =
       '<div class="row" style="justify-content:space-between;align-items:baseline;gap:10px;margin-top:16px">'
       + '<div><span class="pill">' + ym + '</span> <b style="font-size:36px;letter-spacing:-1.5px;' + (done ? 'color:#0b986c' : '') + '">' + (goal > 0 ? rate.toFixed(1) + '%' : '—') + '</b> <span class="muted" style="font-size:14px">목표 달성률</span></div>'
-      + '<div class="muted" style="font-size:14px">' + (goal > 0 ? '목표 ' + won(goal) + ' 중 ' + won(rev) : '이 달 목표 매출이 설정되지 않았습니다') + '</div></div>'
+      + '<div class="muted" style="font-size:14px">' + (goal > 0 ? '목표 ' + won(goal) + ' 중 ' + won(rev) : '아래 로드맵에 이 달 목표가 없습니다') + '</div></div>'
       + '<div style="height:18px;background:#eef2f8;border-radius:999px;overflow:hidden;margin-top:12px">'
       + '<div style="height:100%;width:' + barW.toFixed(1) + '%;background:' + (done ? 'linear-gradient(90deg,#0b986c,#12b981)' : 'linear-gradient(90deg,#425be8,#7b93ff)') + ';border-radius:999px;transition:width .3s"></div></div>'
-      + '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="miniNote">0원</span><span class="miniNote">' + (goal > 0 ? won(goal) : '목표 미설정') + '</span></div>'
+      + '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="miniNote">0원</span><span class="miniNote">' + (goal > 0 ? won(goal) : '목표 미등록') + '</span></div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px">'
       + goalCard('현재 누적 매출', won(rev), '', ym + ' 실적 합계')
-      + goalCard('목표 매출', goal > 0 ? won(goal) : '미설정', '', '고정 목표 · 수정 불가')
+      + goalCard('목표 매출', goal > 0 ? won(goal) : '미등록', '', g.fromRoadmap ? '로드맵 ' + (g.label || ym) + ' 목표 · 수정 불가' : '로드맵에 목표 없음')
       + goalCard(left > 0 ? '목표까지 남은 금액' : '목표 초과 달성', goal > 0 ? (left > 0 ? won(left) : '+' + won(-left)) : '—', left > 0 ? '' : '#0b986c', goal > 0 ? '달성률 ' + rate.toFixed(1) + '%' : '')
       + '</div>';
   }
   window.goalMonthSet = function (v) { if (!v) return; goalSelMonth = v; renderPlanningGoal(); };
+
+  /* ── 로드맵 표: '월 목표 매출'은 로드맵 값 그대로 고정(읽기 전용) ──
+   *  기존 표는 목표를 <input>으로 수정할 수 있었는데, 목표 달성률이 이 표를
+   *  기준으로 계산되므로 숫자가 바뀌면 안 된다. 핵심 과제만 수정 가능하게 둔다.
+   * ------------------------------------------------------------- */
+  function roadmapGoalCell(goal) {
+    return '<span style="display:inline-flex;align-items:center;gap:7px">'
+      + '<b style="font-size:14px;letter-spacing:-.2px">' + won(goal) + '</b>'
+      + '<span class="miniNote" style="font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap">고정</span></span>';
+  }
+  function renderRoadmapLocked() {
+    var tb = document.getElementById('roadmapTable');
+    if (!tb) return;
+    var rows = state.roadmap || [];
+    tb.innerHTML = rows.map(function (r, i) {
+      var g = Number(r[1]) || 0;
+      return '<tr><td>' + esc(r[0]) + '</td>'
+        + '<td>' + roadmapGoalCell(g) + '</td>'
+        + '<td>' + won(g / 30) + '</td>'
+        + '<td><input value="' + esc(r[2] || '') + '" style="width:min(360px,100%);padding:8px;border:1px solid #dfe5ed;border-radius:8px" onchange="updateRoadmapTask(' + i + ',this.value)"></td></tr>';
+    }).join('');
+    var panel = tb.parentNode && tb.parentNode.parentNode;
+    var note = document.getElementById('roadmapLockNote');
+    if (panel && !note) {
+      note = document.createElement('p');
+      note.id = 'roadmapLockNote';
+      note.className = 'chartcaption';
+      note.style.margin = '10px 0 0';
+      note.innerHTML = '월 목표 매출은 로드맵 기준으로 <b>고정</b>입니다(수정 불가). 위 달성률은 이 표의 해당 월 목표로 계산됩니다. 새 달은 목표 금액까지 함께 입력해 추가하세요.';
+      panel.appendChild(note);
+    }
+  }
+  // 기본 renderPlanning(로드맵 표 + 리마인더)을 그대로 실행한 뒤 목표 칸만 고정 표시로 바꾼다.
+  var _roadmapRenderBase = window.renderPlanning;
+  if (typeof _roadmapRenderBase === 'function') {
+    window.renderPlanning = function () {
+      _roadmapRenderBase.apply(this, arguments);
+      try { renderRoadmapLocked(); } catch (e) { console.warn('roadmapLock', e); }
+    };
+  }
+  // 혹시 남아 있는 onchange 호출도 막는다.
+  window.updateRoadmap = function () { };
+  // 새 달 추가: 목표 매출은 나중에 고칠 수 없으므로 추가할 때 같이 받는다.
+  window.addRoadmapMonth = function () {
+    var m = prompt('추가할 목표 월 (예: 2027.05)');
+    if (!m) return;
+    m = String(m).trim();
+    if (!/^20\d\d\.(0[1-9]|1[0-2])$/.test(m)) return alert('2027.05 형식으로 입력하세요.');
+    if ((state.roadmap || []).some(function (r) { return r[0] === m; })) return alert('이미 등록된 월입니다.');
+    var g = prompt(m + ' 월 목표 매출 (원)\n한 번 정하면 화면에서 바꿀 수 없습니다.', '');
+    if (g === null) return;
+    var n = numOf(g);
+    if (!(n > 0)) return alert('0보다 큰 숫자를 입력하세요.');
+    if (!Array.isArray(state.roadmap)) state.roadmap = [];
+    state.roadmap.push([m, n, '']);
+    state.roadmap.sort(function (a, b) { return String(a[0]).localeCompare(String(b[0])); });
+    persist(); renderPlanning();
+  };
 
   function renderFinanceV20() {
     buildFinanceShell();
@@ -580,7 +663,7 @@
         }).join('')
         + finRow('① 판매수수료', '-' + won(d.fee), 'muted', '채널별 설정 비율')
         + finRow('② 제품 원가', '-' + won(d.goods), 'muted', d.est ? 'SKU 내용물+부자재 추정 ' + d.est + '건' : '실제 원가')
-        + finRow('③ 물류·택배비', '-' + won(d.ship), 'muted', '건당 ' + won(state.settings.shippingCost))
+        + finRow('③ 물류·택배비', '-' + won(d.ship), 'muted', '건당 ' + won(shipPerOrder()) + ' (택배 1,900 · 박스 140 · 포장 300)')
         + finRow('④ 광고비', '-' + won(d.ads), 'muted', d.rev ? '매출의 ' + (d.ads / d.rev * 100).toFixed(1) + '%' : '')
         + '<div class="row" style="justify-content:space-between;border-bottom:2px solid var(--line);padding:12px 0"><span class="green"><b>공헌이익</b></span><b class="green">' + won(d.contribution) + ' <small>(' + (d.cm * 100).toFixed(1) + '%)</small></b></div>'
         + finRow('월 고정비', '-' + won(d.fixed), 'muted', Object.keys(state.costs || {}).length + '개 항목')
@@ -601,7 +684,7 @@
     setV('finRoas', s.targetRoas == null ? 4 : s.targetRoas);
     setV('finAdRate', s.adRate == null ? 18 : s.adRate);
     setV('finTax', s.taxRate == null ? 20 : s.taxRate);
-    setV('finShip', comma(s.shippingCost || 0));
+    setV('finShip', comma(s.shippingCost || SHIP_PER_ORDER));
 
     var goal = numOf(s.monthlyGoal);
     var roas = Number(s.targetRoas) > 0 ? Number(s.targetRoas) : 4;
@@ -1066,13 +1149,14 @@
   window.addEventListener('message', function (e) {
     if (!e || !e.data || e.data.moyre !== 1) return;
     if (e.data.action === 'tab' && e.data.tab) { try { openTab(String(e.data.tab)); } catch (err) { } }
-    if (e.data.action === 'init') { salesInited = true; try { migrateFees(); render(); } catch (err) { console.warn('feeMigrate', err); } }
+    if (e.data.action === 'init') { salesInited = true; try { migrateFees(); migrateShipping(); render(); } catch (err) { console.warn('feeMigrate', err); } }
   });
 
   /* ── render 후크 ───────────────────────────────────────── */
   var _render = render;
   render = function () {
     try { migrateFees(); } catch (e) { console.warn('feeMigrate', e); }
+    try { migrateShipping(); } catch (e) { console.warn('shipMigrate', e); }
     _render();
     try { if (document.getElementById('finance') && document.getElementById('finance').classList.contains('active')) renderFinanceV20(); } catch (e) { }
     try { dressAll(document); } catch (e) { }
