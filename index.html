@@ -130,7 +130,7 @@ let auth=null,revision=0,busy=false,queued=null,conflicted=false;
 const DEEP_UNITS=['all','day','week','month','quarter','year'];
 function dashUnit(){const h=(location.hash||'').replace(/^#/,'').trim();return DEEP_UNITS.indexOf(h)>=0?h:''}
 function dashboardHtml(){
- const html=toUtf8(DASHBOARD_B64).replace(/https:\/\/mepeulho-netizen\.github\.io\/atlanc-pos-os\/[^'"\s)]*/g,'https://mepeulho-netizen.github.io/atlanc-pos-os/?v=36');
+ const html=toUtf8(DASHBOARD_B64).replace(/https:\/\/mepeulho-netizen\.github\.io\/atlanc-pos-os\/[^'"\s)]*/g,'https://mepeulho-netizen.github.io/atlanc-pos-os/?v=37');
  if(html.indexOf('</body>')<0)return html;
  const u=dashUnit();
  const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
