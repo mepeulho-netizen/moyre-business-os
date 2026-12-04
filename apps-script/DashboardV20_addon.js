@@ -1177,3 +1177,45 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+
+/* ── 아뜰랑 디자이너 OS 전환 버튼 (2026-12-04, v26 → v27) ──────────
+ *  대시보드 헤더(.header .actions) 우측에 '아뜰랑 디자이너 OS →' 링크를 붙인다.
+ *  4개 직영 지점 디자이너 성장 대시보드(https://mepeulho-netizen.github.io/atlanc-pos-os/)로 이동.
+ *  기존 모이르 OS 기능은 건드리지 않는다(버튼 1개 추가).
+ *  v27: target을 _blank → _top으로 바꿈. 대시보드는 (a) Apps Script 웹앱 iframe,
+ *       (b) mepeulho-netizen.github.io/moyre-business-os/ 의 sandbox iframe(srcdoc),
+ *       (c) 홈화면 PWA 안에서 뜬다. _blank는 모바일 팝업 차단/홈화면 앱에서 먹히지
+ *       않고, _top은 사용자 클릭 활성화가 있으면 두 경로 모두 통과한다.
+ *       클릭 핸들러는 window.top 이동을 한 번 더 시도하되, cross-origin·샌드박스로
+ *       막히면 기본 <a target="_top"> 동작에 그대로 맡긴다(e.preventDefault 금지).
+ *  주의: GitHub Pages의 iframe sandbox에는 allow-top-navigation-by-user-activation이
+ *        있어야 _top 이동이 통과한다(index.html의 sandbox 속성에 반영됨).
+ * ------------------------------------------------------------------- */
+(function () {
+  'use strict';
+  function addAtlancOsLink() {
+    var box = document.querySelector('.header .actions') || document.querySelector('.header');
+    if (!box || document.getElementById('atlancOsBtn')) return;
+    var a = document.createElement('a');
+    a.id = 'atlancOsBtn';
+    a.href = 'https://mepeulho-netizen.github.io/atlanc-pos-os/';
+    a.target = '_top';
+    a.rel = 'noopener';
+    a.textContent = '아뜰랑 디자이너 OS →';
+    a.style.cssText = 'border:1px solid #0b1424;background:#0b1424;color:#fff;padding:10px 13px;border-radius:9px;font-size:12px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;margin-left:6px';
+    a.addEventListener('click', function (e) {
+      // 최상위 창으로 직접 이동을 먼저 시도한다. 성공하면 그대로 이동하고,
+      // cross-origin SecurityError나 샌드박스 차단이면 기본 <a target="_top"> 동작이 실행된다.
+      try {
+        if (window.top && window.top !== window && window.top.location) {
+          window.top.location.href = a.href;
+        }
+      } catch (err) { /* 기본 _top 동작에 맡김 */ }
+    }, false);
+    box.appendChild(a);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addAtlancOsLink);
+  else addAtlancOsLink();
+  var t = setInterval(function () { addAtlancOsLink(); if (document.getElementById('atlancOsBtn')) clearInterval(t); }, 400);
+  setTimeout(function () { clearInterval(t); }, 20000);
+})();
