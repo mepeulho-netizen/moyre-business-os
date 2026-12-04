@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOYRE Business OS</title>
+<meta name="theme-color" content="#12203a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#1b2637;font-family:system-ui,'Malgun Gothic',sans-serif}button{cursor:pointer;border:0;padding:10px 14px;background:#273b6b;color:white;border-radius:9px;font-weight:700}button:disabled{opacity:.5}.login{width:min(430px,calc(100vw - 32px));background:white;border-radius:20px;padding:36px;margin:10vh auto;box-shadow:0 13px 55px #16294a20}.brand{font-size:30px;letter-spacing:.15em;font-weight:900}.muted{color:#66758a;font-size:13px;line-height:1.7}label{font-size:13px;display:block;margin:16px 0 6px;font-weight:700}input{width:100%;border:1px solid #d7deeb;border-radius:9px;padding:12px;font-size:16px}#loginBtn{width:100%;margin-top:20px}.error{color:#b42949;font-size:13px}.ok{color:#aef1cb}.hidden{display:none!important}
+.head{background:#12203a;color:white;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;gap:12px;min-height:48px;font-size:12px;flex-wrap:wrap}.head button{background:#304568;font-size:11px;padding:8px 10px}.head .right{display:flex;gap:7px;flex-wrap:wrap}iframe{width:100%;height:calc(100vh - 100px);border:0;display:block}#message{padding:8px 12px;background:#ffeded;color:#922;display:none;font-size:12px}
+/* 상단 뷰 탭 */
+.views{display:flex;gap:6px;background:#0c1727;padding:0 12px;overflow-x:auto}
+.views button{background:transparent;border-radius:10px 10px 0 0;color:#9fb0c8;font-size:15px;padding:12px 18px;white-space:nowrap}
+.views button.active{background:#f3f6fb;color:#12203a;font-weight:900}
+/* 실시간 채널 */
+#cafeView{height:calc(100vh - 100px);overflow:auto;padding:16px;background:#f3f6fb}
+.wrap{max-width:1760px;margin:0 auto}
+.syncbar{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.syncbar h2{font-size:28px;margin:0}
+.syncbar .when{font-size:14px;color:#5b6b82;margin-top:4px}
+.basis{font-size:12.5px;color:#6b7a92;margin-top:3px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.card{background:white;border-radius:16px;padding:16px 20px;box-shadow:0 6px 22px #16294a12}
+.card .k{font-size:15px;color:#63718a;font-weight:800}
+.card .v{font-size:40px;font-weight:900;margin-top:6px;letter-spacing:-.02em;line-height:1.05}
+.card .v small{font-size:20px;font-weight:800;margin-left:2px}
+.card .s{font-size:14px;color:#6b7a92;margin-top:6px;line-height:1.5}
+.card.hl{background:#12203a;color:white}.card.hl .k,.card.hl .s{color:#9fb4d6}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.panel{background:white;border-radius:16px;padding:16px 20px;box-shadow:0 6px 22px #16294a12;margin-bottom:14px}
+.panel h3{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.panel .sub{font-size:13px;color:#6b7a92;margin-bottom:10px}
+table.tb{width:100%;border-collapse:collapse;font-size:15px}
+table.tb th{background:#eef2f9;color:#3a4a63;font-size:13px;text-align:right;padding:9px 10px;font-weight:800;white-space:nowrap}
+table.tb th:first-child,table.tb td:first-child{text-align:left}
+table.tb td{padding:10px;border-top:1px solid #eef1f6;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.tb td.name{font-weight:800;white-space:normal}
+table.tb tr.total td{background:#f7f9fd;font-weight:900}
+table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
+.bar{height:10px;background:#e6ecf6;border-radius:6px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:#2f6bff}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800;background:#e7edf8;color:#33466a}
+.pill.gg{background:#fff0e0;color:#a35a00}.pill.nm{background:#e6f1ff;color:#1c4f9c}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.kpi{background:#f7f9fd;border-radius:12px;padding:12px;text-align:center}
+.kpi .n{font-size:26px;font-weight:900;line-height:1.1}
+.kpi .l{font-size:13px;color:#5d6d86;font-weight:700;margin-top:4px}
+.empty{padding:26px;text-align:center;color:#6b7a92;font-size:15px}
+.scroll{overflow-x:auto}
+/* 채널 3종 카드 */
+.chgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.chcard{background:white;border-radius:16px;padding:16px 18px;box-shadow:0 6px 22px #16294a12;border-top:6px solid #2f6bff}
+.chcard.cafe24{border-top-color:#7b61ff}.chcard.coupang{border-top-color:#e5542b}.chcard.naver{border-top-color:#03c75a}
+.chcard h4{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.chcard h4 span{font-size:12px;color:#7b8aa3;font-weight:700}
+.chnums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.chnum{background:#f7f9fd;border-radius:12px;padding:10px 12px}
+.chnum .l{font-size:12.5px;color:#5d6d86;font-weight:800}
+.chnum .v{font-size:26px;font-weight:900;letter-spacing:-.02em;margin-top:2px}
+.chnum .v small{font-size:14px;font-weight:800}
+.chrow{font-size:13.5px;color:#4b5b76;display:flex;justify-content:space-between;padding:4px 0;border-top:1px dashed #e6ecf6}
+.chrow b{font-weight:900;color:#1b2637}
+.stockline{font-size:13px;margin-top:8px;color:#4b5b76}
+.stockline .tag{display:inline-block;border-radius:6px;padding:2px 7px;font-weight:800;margin-right:6px}
+.tag.so{background:#ffe3e3;color:#a40000}.tag.lo{background:#fff4d6;color:#8a6d00}.tag.ok{background:#e3f7ea;color:#0a6b33}
+.stocklist{font-size:12.5px;color:#6b7a92;margin:6px 0 0;padding-left:16px}
+.divider{display:flex;align-items:center;gap:12px;margin:22px 0 12px;color:#5b6b82;font-weight:900;font-size:16px}
+.divider:before,.divider:after{content:'';flex:1;height:1px;background:#dbe3ef}
+@media(max-width:1400px){.chgrid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.card .v{font-size:32px}}
+</style></head>
+<body>
+<section class="login" id="loginPanel"><div class="brand">MOYRE</div><div class="muted">BUSINESS OPERATING SYSTEM · CLOUD<br>대표와 팀장은 동일한 운영 원장을 사용합니다.</div><form id="loginForm"><label>아이디</label><input id="username" required autocomplete="username" placeholder="owner / taewon / manager"><label>비밀번호</label><input id="password" type="password" required autocomplete="current-password"><button type="submit" id="loginBtn">로그인</button></form><p id="error" class="error"></p><p class="muted">안전한 비밀번호로 로그인하세요. 저장된 급여·원가·재고는 두 계정 모두 조회할 수 있습니다.</p></section>
+<section id="appPanel" class="hidden">
+ <div class="head"><div><strong>MOYRE CLOUD</strong> · <span id="role"></span>　<span id="status">연결 중...</span></div><div class="right"><button id="backupBtn">Drive 백업</button><button id="importBtn">기존 JSON 가져오기</button><input type="file" class="hidden" id="importFile" accept=".json,application/json"><button id="reloadBtn">최신 데이터 불러오기</button><button id="logoutBtn">로그아웃</button></div></div>
+ <div class="views" id="viewTabs"><button id="tabDash" class="active">경영 대시보드</button><button id="tabCafe">실시간 채널</button></div>
+ <div id="message"></div>
+ <iframe title="MOYRE Business Dashboard" id="dashboard" sandbox="allow-scripts allow-forms allow-downloads allow-modals"></iframe>
+ <div id="cafeView" class="hidden"><div class="wrap">
+   <div class="syncbar">
+     <div><h2>실시간 채널 <span style="font-size:15px;color:#5b6b82;font-weight:800">자사몰 · 쿠팡 · 스마트스토어</span></h2>
+       <div class="when" id="cafeWhen">불러오는 중...</div>
+       <div class="basis">최근 7일 = 어제까지 7일 · 5분마다 자동 갱신 · 취소·반품 제외</div>
+     </div>
+     <div><button id="cafeSync">지금 동기화</button> <button id="cafeReload" style="background:#41577f">새로고침</button></div>
+   </div>
+   <div class="cards" id="chCards"></div>
+   <div class="chgrid" id="chCards3"></div>
+   <div class="panel" id="chTablePanel"><h3>3채널 한눈에</h3><div class="sub" id="chTableSub">오늘·최근 7일 매출과 주문, 채널별 상태</div><div class="scroll" id="chTable"></div></div>
+   <div class="divider">자사몰(카페24) 상세</div>
+   <div class="grid2">
+     <div class="panel"><h3>① 판매 채널</h3><div class="sub">태원빠 공구와 자사몰 일반 상품을 분리 (최근 30일, 취소 제외)</div><div class="scroll" id="cafeChannel"></div></div>
+     <div class="panel"><h3>② 결제·정산</h3><div class="sub">PG 실결제 · 네이버페이 포인트 · 무통장 입금전 구분 (최근 30일)</div><div class="scroll" id="cafePayment"></div></div>
+   </div>
+   <div class="grid2">
+     <div class="panel"><h3>③ 상품·옵션별 판매</h3><div class="sub">최근 30일 판매 수량·매출액·비중 순위</div><div class="scroll" id="cafeProducts"></div></div>
+     <div class="panel"><h3>④ 물류·재고</h3><div class="sub">진행 상태(최근 30일 주문 기준)와 재고 부족·품절</div><div id="cafeLogistics"></div></div>
+   </div>
+ </div></div>
+</section>
+<script>
+const GAS_URL='https://script.google.com/macros/s/AKfycbzrhCJ_ICw6_8txxxkg59QR-jJs5X5EBPggIrOdu-TA7x9WvLe4hkDoa6676hHjeGOsnw/exec';
+let DASHBOARD_B64=null;
+const $=id=>document.getElementById(id);
+const run=async(fn,...args)=>{
+ const res=await fetch(GAS_URL,{
+  method:'POST',
+  mode:'cors',
+  credentials:'omit',
+  headers:{'Content-Type':'text/plain;charset=utf-8'},
+  body:JSON.stringify({fn,args})
+ });
+ const json=await res.json();
+ if(!json.ok)throw new Error(json.error||'서버 오류가 발생했습니다.');
+ return json.result;
+};
+let auth=null,revision=0,busy=false,queued=null,conflicted=false;
+function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
+function status(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffb0bd':'#aef1cb'}
+function showError(err){const text=err?.message||String(err);$('message').style.display='block';$('message').textContent=text;status('오류 발생',true)}
+
+/* ── 뷰 탭 ─────────────────────────────────────────── */
+let currentView='dash';
+function showView(v){
+ currentView=v;
+ $('tabDash').classList.toggle('active',v==='dash');
+ $('tabCafe').classList.toggle('active',v==='cafe');
+ $('dashboard').classList.toggle('hidden',v!=='dash');
+ $('cafeView').classList.toggle('hidden',v!=='cafe');
+ if(v==='cafe')loadChannels();
+}
+$('tabDash').onclick=()=>showView('dash');
+$('tabCafe').onclick=()=>showView('cafe');
+
+/* ── 공통 포맷 ─────────────────────────────────────── */
+const won=n=>(n===null||n===undefined||isNaN(Number(n)))?'-':Math.round(Number(n)).toLocaleString('ko-KR');
+const pct=n=>(Number(n)||0).toFixed(1)+'%';
+const man=n=>{const v=Number(n)||0;return v>=100000000?(v/100000000).toFixed(2)+'억':(v>=10000?(v/10000).toFixed(0)+'만':won(v))};
+function card(k,v,s,cls){return '<div class="card '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+(s||'')+'</div></div>'}
+
+/* ── 실시간 채널 (자사몰·쿠팡·스마트스토어) ───────────── */
+let cafeTimer=null;
+function setCafeWhen(s){$('cafeWhen').textContent=s}
+async function loadChannels(){
+ if(!auth)return;
+ setCafeWhen('3채널 데이터 불러오는 중... (최대 몇 초)');
+ try{
+  const d=await run('readChannelsRealtime',auth.token);
+  renderChannels(d);
+ }catch(e){
+  const m=e.message||String(e);
+  if(m.indexOf('허용되지 않은')>=0){
+   setCafeWhen('실시간 채널 배포 대기 중');
+   $('chCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">백엔드 v19 배포 대기 중</div><div class="s">배포가 끝나면 이 탭에서 3채널 실시간 자료가 보입니다.</div></div>';
+   return;
+  }
+  $('message').style.display='block';$('message').textContent='실시간 채널: '+m;setCafeWhen('불러오기 실패');
+ }
+}
+async function syncChannels(){
+ const btn=$('cafeSync');btn.disabled=true;const old=btn.textContent;btn.textContent='동기화 중... (최대 1분)';
+ setCafeWhen('카페24·쿠팡·스마트스토어를 다시 읽는 중...');
+ try{
+  const d=await run('syncChannelsNow',auth.token);
+  renderChannels(d);
+  if(d.syncErrors&&d.syncErrors.length){$('message').style.display='block';$('message').textContent='일부 채널 동기화 실패: '+d.syncErrors.join(' / ')}
+ }catch(e){$('message').style.display='block';$('message').textContent='동기화 실패: '+(e.message||e)}
+ finally{btn.disabled=false;btn.textContent=old}
+}
+$('cafeSync').onclick=syncChannels;
+$('cafeReload').onclick=loadChannels;
+
+function chColor(k){return k==='cafe24'?'#7b61ff':(k==='coupang'?'#e5542b':'#03c75a')}
+
+function renderChannels(d){
+ const today=d.today||'';
+ const chans=d.channels||[];
+ const comb=d.combined||{today:{},d7:{}};
+ const mmdd=x=>x?x.slice(5,7).replace(/^0/,'')+'/'+x.slice(8,10):'';
+ const find=k=>chans.filter(c=>c.key===k)[0]||{today:{},d7:{}};
+ const cafe=find('cafe24'),cp=find('coupang'),nv=find('naver');
+
+ // 1) 큰 숫자 4개
+ const sub=t=>'자사몰 '+man(t.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
+ $('chCards').innerHTML=
+  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',sub(comb.today||{}),'hl')+
+  card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>','자사몰 '+won(cafe.today&&cafe.today.orders)+' · 쿠팡 '+won(cp.today&&cp.today.orders)+' · 스마트스토어 '+won(nv.today&&nv.today.orders))+
+  card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>','자사몰 '+man(cafe.d7.revenue)+' · 쿠팡 '+man(cp.d7.revenue)+' · 스마트스토어 '+man(nv.d7.revenue))+
+  card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>','자사몰 '+won(cafe.d7.orders)+' · 쿠팡 '+won(cp.d7.orders)+' · 스마트스토어 '+won(nv.d7.orders));
+ setCafeWhen('기준일 '+today+' · 자사몰 동기화 '+(d.cafe24SyncedAtKst||'-')+' · 마켓 동기화 '+(d.marketSyncedAtKst||'-')+' (5분 자동)');
+
+ // 2) 채널 카드 3개
+ $('chCards3').innerHTML=chans.map(c=>{
+  const so=(c.soldout||[]),lo=(c.low||[]);
+  const st=(c.status||[]).filter(s=>Number(s.count)>0);
+  const stLabel=c.key==='cafe24'?'최근 30일 주문 상태':'최근 8일 주문 상태';
+  const tag=(so.length?'<span class="tag so">품절 '+so.length+'</span>':'')+(lo.length?'<span class="tag lo">재고부족 '+lo.length+'</span>':'')+(!so.length&&!lo.length?'<span class="tag ok">품절·부족 없음</span>':'');
+  const list=so.concat(lo).slice(0,4).map(x=>'<li>'+(x.label||'')+(x.stock!==undefined?' — 재고 '+won(x.stock):'')+'</li>').join('');
+  return '<div class="chcard '+c.key+'"><h4>'+c.label+'<span>'+(c.syncedAtKst||d.marketSyncedAtKst||'')+'</span></h4>'+
+   '<div class="chnums">'+
+    '<div class="chnum"><div class="l">오늘 매출</div><div class="v">'+man(c.today&&c.today.revenue)+'</div></div>'+
+    '<div class="chnum"><div class="l">오늘 주문</div><div class="v">'+won(c.today&&c.today.orders)+'<small>건</small></div></div>'+
+    '<div class="chnum"><div class="l">최근 7일 매출</div><div class="v">'+man(c.d7&&c.d7.revenue)+'</div></div>'+
+    '<div class="chnum"><div class="l">최근 7일 주문</div><div class="v">'+won(c.d7&&c.d7.orders)+'<small>건</small></div></div>'+
+   '</div>'+
+   '<div class="chrow"><span>'+stLabel+'</span><span>'+st.map(s=>s.label+' '+won(s.count)).join(' · ')+'</span></div>'+
+   '<div class="stockline">'+tag+'</div>'+
+   (list?'<ul class="stocklist">'+list+'</ul>':'')+
+   '</div>';
+ }).join('');
+
+ // 3) 3채널 표
+ const rows=chans.map(c=>'<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
+  '<td><b>'+won(c.today&&c.today.revenue)+'</b></td><td>'+won(c.today&&c.today.orders)+'</td>'+
+  '<td><b>'+won(c.d7&&c.d7.revenue)+'</b></td><td>'+won(c.d7&&c.d7.orders)+'</td>'+
+  '<td>'+((c.soldout||[]).length?(c.soldout||[]).length+'건':'0')+'</td>'+
+  '<td>'+won(c.d7&&c.d7.revenue?Math.round((c.d7.revenue/Math.max(1,comb.d7.revenue))*1000)/10:0)+'%</td></tr>').join('');
+ const shareRow='';
+ $('chTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>오늘 매출</th><th>오늘 주문</th><th>최근 7일 매출</th><th>최근 7일 주문</th><th>품절</th><th>7일 비중</th></tr></thead><tbody>'+
+  rows+
+  '<tr class="total"><td>합계</td><td>'+won(comb.today.revenue)+'</td><td>'+won(comb.today.orders)+'</td><td>'+won(comb.d7.revenue)+'</td><td>'+won(comb.d7.orders)+'</td><td>-</td><td>100%</td></tr>'+
+  '</tbody></table><div class="basis">매출 기준: 자사몰=주문금액, 쿠팡=결제금액(상품가+배송비), 스마트스토어=결제금액. 취소·반품 제외.</div>';
+
+ // 4) 자사몰 상세
+ renderCafeDetail(d.cafe24);
+}
+
+function renderCafeDetail(s){
+ if(!s||!s.ok){
+  $('cafeChannel').innerHTML='<div class="empty">카페24 동기화 자료가 아직 없습니다.</div>';
+  $('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';
+  return;
+ }
+ const w=s.windows||{},d30=w.d30||{};
+ const ch=s.channel||[];
+ const ct=ch.reduce((a,c)=>({orders:a.orders+c.orders,items:a.items+c.items,ordered:a.ordered+c.ordered,actual:a.actual+c.actual}),{orders:0,items:0,ordered:0,actual:0});
+ $('cafeChannel').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>주문</th><th>수량</th><th>주문금액</th><th>실결제</th><th>비중</th></tr></thead><tbody>'+
+  ch.map(c=>'<tr><td class="name"><span class="pill '+(c.key==='gonggu'?'gg':'nm')+'">'+c.label+'</span><div class="bar"><i style="width:'+Math.min(100,c.share||0)+'%;background:'+(c.key==='gonggu'?'#f2994a':'#2f6bff')+'"></i></div></td><td>'+won(c.orders)+'건</td><td>'+won(c.items)+'개</td><td>'+won(c.ordered)+'</td><td><b>'+won(c.actual)+'</b></td><td>'+pct(c.share)+'</td></tr>').join('')+
+  '<tr class="total"><td>합계</td><td>'+won(ct.orders)+'건</td><td>'+won(ct.items)+'개</td><td>'+won(ct.ordered)+'</td><td>'+won(ct.actual)+'</td><td>100%</td></tr></tbody></table>';
+ const pay=s.payment||[];
+ $('cafePayment').innerHTML='<table class="tb"><thead><tr><th>결제수단</th><th>건수</th><th>주문금액</th><th>결제금액</th><th>실결제</th><th>포인트</th></tr></thead><tbody>'+
+  (pay.length?pay.map(p=>'<tr><td class="name">'+p.label+(p.note?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.note+'</div>':'')+'</td><td>'+won(p.orders)+'</td><td>'+won(p.ordered)+'</td><td>'+won(p.paid)+'</td><td><b>'+won(p.actual)+'</b></td><td style="color:#8a6d00">'+won(p.points)+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">자료 없음</td></tr>')+
+  '</tbody></table><div class="sub" style="margin-top:8px">＊ 포인트 = 결제금액 − 실결제. 네이버페이 포인트·머니로 결제된 금액은 네이버페이센터에서 정산됩니다.</div>';
+ const pr=s.products||[];
+ $('cafeProducts').innerHTML='<table class="tb left2"><thead><tr><th>순위</th><th>상품 / 옵션</th><th>수량</th><th>매출액</th><th>비중</th></tr></thead><tbody>'+
+  (pr.length?pr.map((p,i)=>'<tr><td>'+(i+1)+'</td><td class="name">'+p.name+(p.option&&p.option!=='기본'?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.option+'</div>':'')+'</td><td>'+won(p.qty)+'개</td><td><b>'+won(p.revenue)+'</b></td><td>'+pct(p.share)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">자료 없음</td></tr>')+
+  '</tbody></table>';
+ const lg=s.logistics||[];const st=s.stock||{};
+ $('cafeLogistics').innerHTML='<div class="kpis">'+lg.map(l=>'<div class="kpi"><div class="n">'+won(l.count)+'</div><div class="l">'+l.label+'</div></div>').join('')+'</div>'+
+  '<table class="tb left2" style="margin-top:12px"><thead><tr><th>재고 상태</th><th>품목</th><th>재고</th></tr></thead><tbody>'+
+   ((st.soldout||[]).length?(st.soldout||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#ffe3e3;color:#a40000">품절</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
+   ((st.low||[]).length?(st.low||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#fff4d6;color:#8a6d00">부족</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
+   (!(st.soldout||[]).length&&!(st.low||[]).length?'<tr><td colspan="3" class="empty">재고 부족·품절 없음</td></tr>':'')+
+  '</tbody></table>'+
+  ((st.unmanaged||[]).length?'<div class="sub" style="margin-top:8px">＊ 재고관리 미사용 품목 '+st.unmanaged.length+'개: '+st.unmanaged.slice(0,4).join(', ')+(st.unmanaged.length>4?' 외':'')+'</div>':'');
+}
+
+/* ── 로그인 ────────────────────────────────────────── */
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();$('loginBtn').disabled=true;$('error').textContent='';
+ try{auth=await run('login',$('username').value.trim(),$('password').value);$('password').value='';$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('role').textContent=auth.user==='owner'?'대표자':(auth.user==='taewon'?'오너(태원)':'팀장');$('cafeSync').classList.toggle('hidden',auth.user!=='owner');await load();}
+ catch(err){$('error').textContent=err?.message||String(err);auth=null;}finally{$('loginBtn').disabled=false}
+};
+async function load(){
+ if(!auth)return;
+ status('클라우드 데이터 불러오는 중...');$('message').style.display='none';
+ try{
+  const [result,b64]=await Promise.all([
+   run('readData',auth.token),
+   DASHBOARD_B64?Promise.resolve(DASHBOARD_B64):run('embeddedDashboard')
+  ]);
+  DASHBOARD_B64=b64;
+  revision=result.revision;conflicted=false;queued=null;
+  const iframe=$('dashboard');
+  iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
+  iframe.srcdoc=toUtf8(DASHBOARD_B64);
+  if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels()},120000);
+ }catch(err){showError(err)}
+}
+window.addEventListener('message',e=>{
+ if(!auth||e.source!==$('dashboard').contentWindow||e.data?.moyre!==1)return;
+ if(e.data.action==='save'){
+  if(conflicted){status('충돌로 저장 중단',true);return}
+  queued=e.data.payload;flush();
+ }
+});
+async function flush(){
+ if(busy||!auth||queued===null||conflicted)return;
+ busy=true;const snapshot=queued;queued=null;status('서버에 저장 중...');
+ try{
+  const result=await run('saveData',auth.token,revision,snapshot);
+  if(result.conflict){conflicted=true;queued=null;status('동시 편집 충돌! 저장 중단',true);$('message').style.display='block';$('message').textContent='다른 사용자가 먼저 저장했습니다. 현재 입력은 저장되지 않았습니다. 변경 내용을 따로 기록하고 [최신 데이터 불러오기]를 눌러주세요.'}
+  else{revision=result.revision;status('✓ 저장 완료 · 버전 '+revision)}
+ }catch(err){conflicted=true;queued=null;showError(err);$('message').textContent='저장에 실패했습니다. 현재 입력이 서버에 보존되지 않았습니다. 원인: '+(err.message||String(err))}
+ finally{busy=false;if(queued!==null&&!conflicted)flush()}
+}
+$('reloadBtn').onclick=async()=>{if(busy){alert('저장 완료 후 다시 시도해주세요.');return}if(!confirm('서버 최신 데이터로 다시 불러옵니다. 저장 실패한 입력은 사라질 수 있습니다. 계속할까요?'))return;await load()};
+$('backupBtn').onclick=async()=>{try{status('Drive 백업 중...');alert(await run('backupNow',auth.token));status('Drive 백업 완료')}catch(err){showError(err)}};
+$('logoutBtn').onclick=async()=>{if(busy||queued!==null){alert('저장이 완료된 후 로그아웃해주세요.');return}try{await run('logout',auth.token)}finally{location.reload()}};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const original=JSON.parse(await file.text());
+  const data=original.data||original.state||original;
+  if(!Array.isArray(data.records)||!Array.isArray(data.skus)||!data.settings||!data.costs)throw Error('올바른 MOYRE v1.4 백업 JSON이 아닙니다.');
+  if(!confirm('주의: 이 JSON으로 현재 클라우드 데이터를 모두 교체합니다. 진행 전에 Drive 백업을 받았나요?'))return;
+  const result=await run('saveData',auth.token,revision,data);
+  if(result.conflict)throw Error('다른 사용자의 변경과 충돌했습니다. 최신 데이터를 먼저 불러오세요.');
+  revision=result.revision;await load();alert('백업 데이터를 클라우드에 복원했습니다.');
+ }catch(err){alert('JSON 복원 실패: '+(err.message||err))}finally{e.target.value=''}
+};
+</script></body></html>

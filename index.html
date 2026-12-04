@@ -12,53 +12,82 @@
 .views{display:flex;gap:6px;background:#0c1727;padding:0 12px;overflow-x:auto}
 .views button{background:transparent;border-radius:10px 10px 0 0;color:#9fb0c8;font-size:15px;padding:12px 18px;white-space:nowrap}
 .views button.active{background:#f3f6fb;color:#12203a;font-weight:900}
-/* 자사몰 실시간 */
+/* 실시간 채널 */
 #cafeView{height:calc(100vh - 100px);overflow:auto;padding:16px;background:#f3f6fb}
-.wrap{max-width:1520px;margin:0 auto}
-.syncbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.syncbar h2{font-size:24px;margin:0}
-.syncbar .when{font-size:14px;color:#5b6b82}
-.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
-.card{background:white;border-radius:16px;padding:16px 18px;box-shadow:0 6px 22px #16294a12}
-.card .k{font-size:14px;color:#63718a;font-weight:700}
-.card .v{font-size:30px;font-weight:900;margin-top:6px;letter-spacing:-.02em}
-.card .s{font-size:13px;color:#6b7a92;margin-top:4px}
+.wrap{max-width:1760px;margin:0 auto}
+.syncbar{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.syncbar h2{font-size:28px;margin:0}
+.syncbar .when{font-size:14px;color:#5b6b82;margin-top:4px}
+.basis{font-size:12.5px;color:#6b7a92;margin-top:3px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.card{background:white;border-radius:16px;padding:16px 20px;box-shadow:0 6px 22px #16294a12}
+.card .k{font-size:15px;color:#63718a;font-weight:800}
+.card .v{font-size:40px;font-weight:900;margin-top:6px;letter-spacing:-.02em;line-height:1.05}
+.card .v small{font-size:20px;font-weight:800;margin-left:2px}
+.card .s{font-size:14px;color:#6b7a92;margin-top:6px;line-height:1.5}
 .card.hl{background:#12203a;color:white}.card.hl .k,.card.hl .s{color:#9fb4d6}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.panel{background:white;border-radius:16px;padding:16px 18px;box-shadow:0 6px 22px #16294a12;margin-bottom:14px}
-.panel h3{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.panel{background:white;border-radius:16px;padding:16px 20px;box-shadow:0 6px 22px #16294a12;margin-bottom:14px}
+.panel h3{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
 .panel .sub{font-size:13px;color:#6b7a92;margin-bottom:10px}
 table.tb{width:100%;border-collapse:collapse;font-size:15px}
 table.tb th{background:#eef2f9;color:#3a4a63;font-size:13px;text-align:right;padding:9px 10px;font-weight:800;white-space:nowrap}
 table.tb th:first-child,table.tb td:first-child{text-align:left}
 table.tb td{padding:10px;border-top:1px solid #eef1f6;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 table.tb td.name{font-weight:800;white-space:normal}
-table.tb tr.total td{background:#f7f9fd;font-weight:900}table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
+table.tb tr.total td{background:#f7f9fd;font-weight:900}
+table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
 .bar{height:10px;background:#e6ecf6;border-radius:6px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:#2f6bff}
 .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800;background:#e7edf8;color:#33466a}
 .pill.gg{background:#fff0e0;color:#a35a00}.pill.nm{background:#e6f1ff;color:#1c4f9c}
 .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .kpi{background:#f7f9fd;border-radius:12px;padding:12px;text-align:center}
-.kpi .n{font-size:28px;font-weight:900;line-height:1.1}
+.kpi .n{font-size:26px;font-weight:900;line-height:1.1}
 .kpi .l{font-size:13px;color:#5d6d86;font-weight:700;margin-top:4px}
 .empty{padding:26px;text-align:center;color:#6b7a92;font-size:15px}
 .scroll{overflow-x:auto}
-@media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.card .v{font-size:26px}}
+/* 채널 3종 카드 */
+.chgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.chcard{background:white;border-radius:16px;padding:16px 18px;box-shadow:0 6px 22px #16294a12;border-top:6px solid #2f6bff}
+.chcard.cafe24{border-top-color:#7b61ff}.chcard.coupang{border-top-color:#e5542b}.chcard.naver{border-top-color:#03c75a}
+.chcard h4{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.chcard h4 span{font-size:12px;color:#7b8aa3;font-weight:700}
+.chnums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.chnum{background:#f7f9fd;border-radius:12px;padding:10px 12px}
+.chnum .l{font-size:12.5px;color:#5d6d86;font-weight:800}
+.chnum .v{font-size:26px;font-weight:900;letter-spacing:-.02em;margin-top:2px}
+.chnum .v small{font-size:14px;font-weight:800}
+.chrow{font-size:13.5px;color:#4b5b76;display:flex;justify-content:space-between;padding:4px 0;border-top:1px dashed #e6ecf6}
+.chrow b{font-weight:900;color:#1b2637}
+.stockline{font-size:13px;margin-top:8px;color:#4b5b76}
+.stockline .tag{display:inline-block;border-radius:6px;padding:2px 7px;font-weight:800;margin-right:6px}
+.tag.so{background:#ffe3e3;color:#a40000}.tag.lo{background:#fff4d6;color:#8a6d00}.tag.ok{background:#e3f7ea;color:#0a6b33}
+.stocklist{font-size:12.5px;color:#6b7a92;margin:6px 0 0;padding-left:16px}
+.divider{display:flex;align-items:center;gap:12px;margin:22px 0 12px;color:#5b6b82;font-weight:900;font-size:16px}
+.divider:before,.divider:after{content:'';flex:1;height:1px;background:#dbe3ef}
+@media(max-width:1400px){.chgrid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.card .v{font-size:32px}}
 </style></head>
 <body>
 <section class="login" id="loginPanel"><div class="brand">MOYRE</div><div class="muted">BUSINESS OPERATING SYSTEM · CLOUD<br>대표와 팀장은 동일한 운영 원장을 사용합니다.</div><form id="loginForm"><label>아이디</label><input id="username" required autocomplete="username" placeholder="owner / taewon / manager"><label>비밀번호</label><input id="password" type="password" required autocomplete="current-password"><button type="submit" id="loginBtn">로그인</button></form><p id="error" class="error"></p><p class="muted">안전한 비밀번호로 로그인하세요. 저장된 급여·원가·재고는 두 계정 모두 조회할 수 있습니다.</p></section>
 <section id="appPanel" class="hidden">
  <div class="head"><div><strong>MOYRE CLOUD</strong> · <span id="role"></span>　<span id="status">연결 중...</span></div><div class="right"><button id="backupBtn">Drive 백업</button><button id="importBtn">기존 JSON 가져오기</button><input type="file" class="hidden" id="importFile" accept=".json,application/json"><button id="reloadBtn">최신 데이터 불러오기</button><button id="logoutBtn">로그아웃</button></div></div>
- <div class="views" id="viewTabs"><button id="tabDash" class="active">경영 대시보드</button><button id="tabCafe">자사몰 실시간</button></div>
+ <div class="views" id="viewTabs"><button id="tabDash" class="active">경영 대시보드</button><button id="tabCafe">실시간 채널</button></div>
  <div id="message"></div>
  <iframe title="MOYRE Business Dashboard" id="dashboard" sandbox="allow-scripts allow-forms allow-downloads allow-modals"></iframe>
  <div id="cafeView" class="hidden"><div class="wrap">
    <div class="syncbar">
-     <div><h2>자사몰 실시간 (카페24)</h2><div class="when" id="cafeWhen">불러오는 중...</div><div class="sub" style="margin-top:2px">금액은 카페24 <b>주문금액</b> 기준 (취소·반품 제외) · 실결제는 결제금액 · 최근 7일은 어제까지 7일</div></div>
+     <div><h2>실시간 채널 <span style="font-size:15px;color:#5b6b82;font-weight:800">자사몰 · 쿠팡 · 스마트스토어</span></h2>
+       <div class="when" id="cafeWhen">불러오는 중...</div>
+       <div class="basis">최근 7일 = 어제까지 7일 · 5분마다 자동 갱신 · 취소·반품 제외</div>
+     </div>
      <div><button id="cafeSync">지금 동기화</button> <button id="cafeReload" style="background:#41577f">새로고침</button></div>
    </div>
-   <div class="cards" id="cafeCards"></div>
+   <div class="cards" id="chCards"></div>
+   <div class="chgrid" id="chCards3"></div>
+   <div class="panel" id="chTablePanel"><h3>3채널 한눈에</h3><div class="sub" id="chTableSub">오늘·최근 7일 매출과 주문, 채널별 상태</div><div class="scroll" id="chTable"></div></div>
+   <div class="divider">자사몰(카페24) 상세</div>
    <div class="grid2">
      <div class="panel"><h3>① 판매 채널</h3><div class="sub">태원빠 공구와 자사몰 일반 상품을 분리 (최근 30일, 취소 제외)</div><div class="scroll" id="cafeChannel"></div></div>
      <div class="panel"><h3>② 결제·정산</h3><div class="sub">PG 실결제 · 네이버페이 포인트 · 무통장 입금전 구분 (최근 30일)</div><div class="scroll" id="cafePayment"></div></div>
@@ -98,75 +127,124 @@ function showView(v){
  $('tabCafe').classList.toggle('active',v==='cafe');
  $('dashboard').classList.toggle('hidden',v!=='dash');
  $('cafeView').classList.toggle('hidden',v!=='cafe');
- if(v==='cafe')loadCafe();
+ if(v==='cafe')loadChannels();
 }
 $('tabDash').onclick=()=>showView('dash');
 $('tabCafe').onclick=()=>showView('cafe');
 
-/* ── 자사몰 실시간 ──────────────────────────────────── */
-const won=n=>(n===null||n===undefined)?'-':Math.round(Number(n)).toLocaleString('ko-KR');
-const pct=n=>(n||0).toFixed(1)+'%';
+/* ── 공통 포맷 ─────────────────────────────────────── */
+const won=n=>(n===null||n===undefined||isNaN(Number(n)))?'-':Math.round(Number(n)).toLocaleString('ko-KR');
+const pct=n=>(Number(n)||0).toFixed(1)+'%';
+const man=n=>{const v=Number(n)||0;return v>=100000000?(v/100000000).toFixed(2)+'억':(v>=10000?(v/10000).toFixed(0)+'만':won(v))};
+function card(k,v,s,cls){return '<div class="card '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+(s||'')+'</div></div>'}
+
+/* ── 실시간 채널 (자사몰·쿠팡·스마트스토어) ───────────── */
 let cafeTimer=null;
 function setCafeWhen(s){$('cafeWhen').textContent=s}
-async function loadCafe(){
+async function loadChannels(){
  if(!auth)return;
- setCafeWhen('카페24 데이터 불러오는 중... (최대 몇 초)');
+ setCafeWhen('3채널 데이터 불러오는 중... (최대 몇 초)');
  try{
-  const snap=await run('readCafe24Realtime',auth.token);
-  if(!snap||snap.empty){$('cafeCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">아직 동기화된 자료가 없습니다</div><div class="s">[지금 동기화]를 한 번 눌러주세요. 이후에는 5분마다 자동으로 최신화됩니다.</div></div>';$('cafeChannel').innerHTML='';$('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';setCafeWhen('동기화 전');return;}
-  renderCafe(snap);
- }catch(e){const m=e.message||String(e);
-  if(m.indexOf('허용되지 않은')>=0){setCafeWhen('카페24 연동 준비 중');
-   $('cafeCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">카페24 연동 배포 대기 중</div><div class="s">백엔드 새 버전 배포가 끝나면 이 탭에서 바로 실시간 자료가 보입니다.</div></div>';
-   $('cafeChannel').innerHTML='';$('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';return;}
-  $('message').style.display='block';$('message').textContent='자사몰 실시간: '+m;setCafeWhen('불러오기 실패')}
+  const d=await run('readChannelsRealtime',auth.token);
+  renderChannels(d);
+ }catch(e){
+  const m=e.message||String(e);
+  if(m.indexOf('허용되지 않은')>=0){
+   setCafeWhen('실시간 채널 배포 대기 중');
+   $('chCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">백엔드 v19 배포 대기 중</div><div class="s">배포가 끝나면 이 탭에서 3채널 실시간 자료가 보입니다.</div></div>';
+   return;
+  }
+  $('message').style.display='block';$('message').textContent='실시간 채널: '+m;setCafeWhen('불러오기 실패');
+ }
 }
-async function syncCafe(){
- const btn=$('cafeSync');btn.disabled=true;const old=btn.textContent;btn.textContent='동기화 중...';
- try{const snap=await run('syncCafe24Now',auth.token);if(snap&&!snap.empty)renderCafe(snap);}
- catch(e){$('message').style.display='block';$('message').textContent='동기화 실패: '+(e.message||e)}
+async function syncChannels(){
+ const btn=$('cafeSync');btn.disabled=true;const old=btn.textContent;btn.textContent='동기화 중... (최대 1분)';
+ setCafeWhen('카페24·쿠팡·스마트스토어를 다시 읽는 중...');
+ try{
+  const d=await run('syncChannelsNow',auth.token);
+  renderChannels(d);
+  if(d.syncErrors&&d.syncErrors.length){$('message').style.display='block';$('message').textContent='일부 채널 동기화 실패: '+d.syncErrors.join(' / ')}
+ }catch(e){$('message').style.display='block';$('message').textContent='동기화 실패: '+(e.message||e)}
  finally{btn.disabled=false;btn.textContent=old}
 }
-$('cafeSync').onclick=syncCafe;
-$('cafeReload').onclick=loadCafe;
-function renderCafe(s){
- const w=s.windows||{};
- const t=w.today||{},d7=w.d7||{},d30=w.d30||{};
- const days=(s.daily||[]).slice().sort((a,b)=>a.d<b.d?-1:1);
- const sum=arr=>arr.reduce((a,d)=>({orders:a.orders+d.orders,ordered:a.ordered+d.ordered,paid:a.paid+d.paid}),{orders:0,ordered:0,paid:0});
- const mmdd=x=>x.slice(5,7).replace(/^0/,'')+'/'+x.slice(8,10);
- const todayRow=days.find(d=>d.d===s.today)||{orders:t.orders,ordered:t.ordered,paid:t.paid};
- const past=days.filter(d=>d.d<s.today);
- const last7days=past.slice(-7);
- const last7=last7days.length?sum(last7days):{orders:d7.orders,ordered:d7.ordered,paid:d7.paid};
- const last7label=last7days.length?mmdd(last7days[0].d)+'~'+mmdd(last7days[last7days.length-1].d):'7일';
- $('cafeCards').innerHTML=
-  card('오늘 ('+mmdd(s.today)+') · 주문금액',won(todayRow.ordered)+'원','실결제 '+won(todayRow.paid)+'원 · 주문 '+won(todayRow.orders)+'건','hl')+
-  card('최근 7일 ('+last7label+')',won(last7.ordered)+'원','실결제 '+won(last7.paid)+'원 · 주문 '+won(last7.orders)+'건')+
-  card('최근 30일',won(d30.ordered)+'원','실결제 '+won(d30.paid)+'원 · 주문 '+won(d30.orders)+'건 · 환불 '+won(d30.refund)+'원')+
-  card('마지막 동기화',s.syncedAtKst||'-','카페24 관리 API · 5분 자동 갱신');
- setCafeWhen('기준일 '+s.today+' · 마지막 동기화 '+(s.syncedAtKst||'-')+' · 주문 '+(s.orderCount||0)+'건 집계');
+$('cafeSync').onclick=syncChannels;
+$('cafeReload').onclick=loadChannels;
 
- // ① 채널
+function chColor(k){return k==='cafe24'?'#7b61ff':(k==='coupang'?'#e5542b':'#03c75a')}
+
+function renderChannels(d){
+ const today=d.today||'';
+ const chans=d.channels||[];
+ const comb=d.combined||{today:{},d7:{}};
+ const mmdd=x=>x?x.slice(5,7).replace(/^0/,'')+'/'+x.slice(8,10):'';
+ const find=k=>chans.filter(c=>c.key===k)[0]||{today:{},d7:{}};
+ const cafe=find('cafe24'),cp=find('coupang'),nv=find('naver');
+
+ // 1) 큰 숫자 4개
+ const sub=t=>'자사몰 '+man(t.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
+ $('chCards').innerHTML=
+  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',sub(comb.today||{}),'hl')+
+  card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>','자사몰 '+won(cafe.today&&cafe.today.orders)+' · 쿠팡 '+won(cp.today&&cp.today.orders)+' · 스마트스토어 '+won(nv.today&&nv.today.orders))+
+  card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>','자사몰 '+man(cafe.d7.revenue)+' · 쿠팡 '+man(cp.d7.revenue)+' · 스마트스토어 '+man(nv.d7.revenue))+
+  card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>','자사몰 '+won(cafe.d7.orders)+' · 쿠팡 '+won(cp.d7.orders)+' · 스마트스토어 '+won(nv.d7.orders));
+ setCafeWhen('기준일 '+today+' · 자사몰 동기화 '+(d.cafe24SyncedAtKst||'-')+' · 마켓 동기화 '+(d.marketSyncedAtKst||'-')+' (5분 자동)');
+
+ // 2) 채널 카드 3개
+ $('chCards3').innerHTML=chans.map(c=>{
+  const so=(c.soldout||[]),lo=(c.low||[]);
+  const st=(c.status||[]).filter(s=>Number(s.count)>0);
+  const stLabel=c.key==='cafe24'?'최근 30일 주문 상태':'최근 8일 주문 상태';
+  const tag=(so.length?'<span class="tag so">품절 '+so.length+'</span>':'')+(lo.length?'<span class="tag lo">재고부족 '+lo.length+'</span>':'')+(!so.length&&!lo.length?'<span class="tag ok">품절·부족 없음</span>':'');
+  const list=so.concat(lo).slice(0,4).map(x=>'<li>'+(x.label||'')+(x.stock!==undefined?' — 재고 '+won(x.stock):'')+'</li>').join('');
+  return '<div class="chcard '+c.key+'"><h4>'+c.label+'<span>'+(c.syncedAtKst||d.marketSyncedAtKst||'')+'</span></h4>'+
+   '<div class="chnums">'+
+    '<div class="chnum"><div class="l">오늘 매출</div><div class="v">'+man(c.today&&c.today.revenue)+'</div></div>'+
+    '<div class="chnum"><div class="l">오늘 주문</div><div class="v">'+won(c.today&&c.today.orders)+'<small>건</small></div></div>'+
+    '<div class="chnum"><div class="l">최근 7일 매출</div><div class="v">'+man(c.d7&&c.d7.revenue)+'</div></div>'+
+    '<div class="chnum"><div class="l">최근 7일 주문</div><div class="v">'+won(c.d7&&c.d7.orders)+'<small>건</small></div></div>'+
+   '</div>'+
+   '<div class="chrow"><span>'+stLabel+'</span><span>'+st.map(s=>s.label+' '+won(s.count)).join(' · ')+'</span></div>'+
+   '<div class="stockline">'+tag+'</div>'+
+   (list?'<ul class="stocklist">'+list+'</ul>':'')+
+   '</div>';
+ }).join('');
+
+ // 3) 3채널 표
+ const rows=chans.map(c=>'<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
+  '<td><b>'+won(c.today&&c.today.revenue)+'</b></td><td>'+won(c.today&&c.today.orders)+'</td>'+
+  '<td><b>'+won(c.d7&&c.d7.revenue)+'</b></td><td>'+won(c.d7&&c.d7.orders)+'</td>'+
+  '<td>'+((c.soldout||[]).length?(c.soldout||[]).length+'건':'0')+'</td>'+
+  '<td>'+won(c.d7&&c.d7.revenue?Math.round((c.d7.revenue/Math.max(1,comb.d7.revenue))*1000)/10:0)+'%</td></tr>').join('');
+ const shareRow='';
+ $('chTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>오늘 매출</th><th>오늘 주문</th><th>최근 7일 매출</th><th>최근 7일 주문</th><th>품절</th><th>7일 비중</th></tr></thead><tbody>'+
+  rows+
+  '<tr class="total"><td>합계</td><td>'+won(comb.today.revenue)+'</td><td>'+won(comb.today.orders)+'</td><td>'+won(comb.d7.revenue)+'</td><td>'+won(comb.d7.orders)+'</td><td>-</td><td>100%</td></tr>'+
+  '</tbody></table><div class="basis">매출 기준: 자사몰=주문금액, 쿠팡=결제금액(상품가+배송비), 스마트스토어=결제금액. 취소·반품 제외.</div>';
+
+ // 4) 자사몰 상세
+ renderCafeDetail(d.cafe24);
+}
+
+function renderCafeDetail(s){
+ if(!s||!s.ok){
+  $('cafeChannel').innerHTML='<div class="empty">카페24 동기화 자료가 아직 없습니다.</div>';
+  $('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';
+  return;
+ }
+ const w=s.windows||{},d30=w.d30||{};
  const ch=s.channel||[];
  const ct=ch.reduce((a,c)=>({orders:a.orders+c.orders,items:a.items+c.items,ordered:a.ordered+c.ordered,actual:a.actual+c.actual}),{orders:0,items:0,ordered:0,actual:0});
  $('cafeChannel').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>주문</th><th>수량</th><th>주문금액</th><th>실결제</th><th>비중</th></tr></thead><tbody>'+
   ch.map(c=>'<tr><td class="name"><span class="pill '+(c.key==='gonggu'?'gg':'nm')+'">'+c.label+'</span><div class="bar"><i style="width:'+Math.min(100,c.share||0)+'%;background:'+(c.key==='gonggu'?'#f2994a':'#2f6bff')+'"></i></div></td><td>'+won(c.orders)+'건</td><td>'+won(c.items)+'개</td><td>'+won(c.ordered)+'</td><td><b>'+won(c.actual)+'</b></td><td>'+pct(c.share)+'</td></tr>').join('')+
   '<tr class="total"><td>합계</td><td>'+won(ct.orders)+'건</td><td>'+won(ct.items)+'개</td><td>'+won(ct.ordered)+'</td><td>'+won(ct.actual)+'</td><td>100%</td></tr></tbody></table>';
-
- // ② 결제·정산
  const pay=s.payment||[];
  $('cafePayment').innerHTML='<table class="tb"><thead><tr><th>결제수단</th><th>건수</th><th>주문금액</th><th>결제금액</th><th>실결제</th><th>포인트</th></tr></thead><tbody>'+
   (pay.length?pay.map(p=>'<tr><td class="name">'+p.label+(p.note?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.note+'</div>':'')+'</td><td>'+won(p.orders)+'</td><td>'+won(p.ordered)+'</td><td>'+won(p.paid)+'</td><td><b>'+won(p.actual)+'</b></td><td style="color:#8a6d00">'+won(p.points)+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">자료 없음</td></tr>')+
   '</tbody></table><div class="sub" style="margin-top:8px">＊ 포인트 = 결제금액 − 실결제. 네이버페이 포인트·머니로 결제된 금액은 네이버페이센터에서 정산됩니다.</div>';
-
- // ③ 상품·옵션
  const pr=s.products||[];
  $('cafeProducts').innerHTML='<table class="tb left2"><thead><tr><th>순위</th><th>상품 / 옵션</th><th>수량</th><th>매출액</th><th>비중</th></tr></thead><tbody>'+
   (pr.length?pr.map((p,i)=>'<tr><td>'+(i+1)+'</td><td class="name">'+p.name+(p.option&&p.option!=='기본'?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.option+'</div>':'')+'</td><td>'+won(p.qty)+'개</td><td><b>'+won(p.revenue)+'</b></td><td>'+pct(p.share)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">자료 없음</td></tr>')+
   '</tbody></table>';
-
- // ④ 물류·재고
  const lg=s.logistics||[];const st=s.stock||{};
  $('cafeLogistics').innerHTML='<div class="kpis">'+lg.map(l=>'<div class="kpi"><div class="n">'+won(l.count)+'</div><div class="l">'+l.label+'</div></div>').join('')+'</div>'+
   '<table class="tb left2" style="margin-top:12px"><thead><tr><th>재고 상태</th><th>품목</th><th>재고</th></tr></thead><tbody>'+
@@ -174,14 +252,13 @@ function renderCafe(s){
    ((st.low||[]).length?(st.low||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#fff4d6;color:#8a6d00">부족</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
    (!(st.soldout||[]).length&&!(st.low||[]).length?'<tr><td colspan="3" class="empty">재고 부족·품절 없음</td></tr>':'')+
   '</tbody></table>'+
-  ((st.unmanaged||[]).length?'<div class="sub" style="margin-top:8px">＊ 재고관리 미사용 품목 '+st.unmanaged.length+'개: '+st.unmanaged.slice(0,4).join(', ')+(st.unmanaged.length>4?' 외':'' )+'</div>':'');
+  ((st.unmanaged||[]).length?'<div class="sub" style="margin-top:8px">＊ 재고관리 미사용 품목 '+st.unmanaged.length+'개: '+st.unmanaged.slice(0,4).join(', ')+(st.unmanaged.length>4?' 외':'')+'</div>':'');
 }
-function card(k,v,s,cls){return '<div class="card '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>'}
 
 /* ── 로그인 ────────────────────────────────────────── */
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();$('loginBtn').disabled=true;$('error').textContent='';
- try{auth=await run('login',$('username').value.trim(),$('password').value);$('password').value='';$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('role').textContent=auth.user==='owner'?'대표자':'팀장';$('cafeSync').classList.toggle('hidden',auth.user!=='owner');await load();}
+ try{auth=await run('login',$('username').value.trim(),$('password').value);$('password').value='';$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('role').textContent=auth.user==='owner'?'대표자':(auth.user==='taewon'?'오너(태원)':'팀장');$('cafeSync').classList.toggle('hidden',auth.user!=='owner');await load();}
  catch(err){$('error').textContent=err?.message||String(err);auth=null;}finally{$('loginBtn').disabled=false}
 };
 async function load(){
@@ -197,7 +274,7 @@ async function load(){
   const iframe=$('dashboard');
   iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
   iframe.srcdoc=toUtf8(DASHBOARD_B64);
-  if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadCafe()},120000);
+  if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels()},120000);
  }catch(err){showError(err)}
 }
 window.addEventListener('message',e=>{
