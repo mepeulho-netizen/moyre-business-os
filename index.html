@@ -127,6 +127,15 @@ const run=async(fn,...args)=>{
  return json.result;
 };
 let auth=null,revision=0,busy=false,queued=null,conflicted=false;
+const DEEP_UNITS=['all','day','week','month','quarter','year'];
+function dashUnit(){const h=(location.hash||'').replace(/^#/,'').trim();return DEEP_UNITS.indexOf(h)>=0?h:''}
+function dashboardHtml(){
+ const html=toUtf8(DASHBOARD_B64);
+ const u=dashUnit();
+ if(!u||html.indexOf('</body>')<0)return html;
+ const inject='<script>setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900)<\/script>';
+ return html.replace('</body>',inject+'</body>');
+}
 function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
 function status(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffb0bd':'#aef1cb'}
 function showError(err){const text=err?.message||String(err);$('message').style.display='block';$('message').textContent=text;status('오류 발생',true)}
@@ -280,19 +289,19 @@ function renderYday(d, chans, comb){
   kpi('7일 매출 중 비중',won(d7rev?Math.round(rev/Math.max(1,d7rev)*1000)/10:0)+'%','7일 합산 '+man(d7rev)+'원');
  const rows=(chans||[]).map(c=>{
   const yv=(c.yday)||{orders:0,revenue:0,qty:0}, d7v=(c.d7)||{orders:0,revenue:0};
-  const pr=Number(d7v.revenue)?Math.round(Number(yv.revenue||0)/Number(d7v.revenue)*1000)/10:0;
+  const pr=Number(d7rev)?Math.round(Number(yv.revenue||0)/Number(d7rev)*1000)/10:0;
   return '<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
    '<td><b>'+won(yv.revenue)+'</b></td><td>'+won(yv.orders)+'건</td><td>'+won(yv.qty)+'개</td>'+
    '<td>'+won(d7v.revenue)+'</td><td>'+won(pr)+'%</td></tr>';
  }).join('');
- $('ydayTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>어제 매출</th><th>어제 주문</th><th>어제 판매수량</th><th>최근 7일 매출</th><th>7일 중 비중</th></tr></thead><tbody>'+
-  rows+'<tr class="total"><td>합계</td><td>'+won(rev)+'</td><td>'+won(ord)+'건</td><td>'+won(qty)+'개</td><td>'+won(d7rev)+'</td><td>'+(d7rev?'100%':'-')+'</td></tr></tbody></table>'+
+ $('ydayTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>어제 매출</th><th>어제 주문</th><th>어제 판매수량</th><th>최근 7일 매출</th><th>어제 ÷ 7일 합산</th></tr></thead><tbody>'+
+  rows+'<tr class="total"><td>합계</td><td>'+won(rev)+'</td><td>'+won(ord)+'건</td><td>'+won(qty)+'개</td><td>'+won(d7rev)+'</td><td>'+won(d7rev?Math.round(rev/d7rev*1000)/10:0)+'%</td></tr></tbody></table>'+
   '<div class="basis">어제 = '+ydate+' ('+dowOf(ydate)+') KST 하루. 자사몰은 주문금액, 쿠팡·스마트스토어는 결제금액이며 취소·반품은 뺐습니다.</div>';
 }
 
 function renderProducts(d){
  const pr=$('prodRange'); if(pr)pr.textContent='오늘 '+dlabel(d.today)+' · 어제 '+dlabel(d.ydayDate||shiftDate(d.today,-1));
- const groups=d.productGroups||[], lines=d.productLines||[];
+ const groups=d.productGroups||[], lines=(d.productLines||[]).filter(l=>((Number(l.qty7)||0)+(Number(l.qtyToday)||0)+(Number(l.qtyYday)||0))>0);
  const gk={cafe24:'#7b61ff',coupang:'#e5542b',naver:'#03c75a'};
  $('prodGroups').innerHTML=(groups||[]).map(g=>'<span class="pill" style="font-size:13px;padding:6px 12px">'+g.group+' · 오늘 <b>'+won(g.qtyToday)+'</b> / 어제 <b>'+won(g.qtyYday)+'</b> / 7일 <b>'+won(g.qty7)+'</b>개</span>').join('')||'<span class="basis">품목 자료가 없습니다.</span>';
  if(!lines.length){$('prodTable').innerHTML='<div class="empty">품목별 판매 자료가 아직 없습니다. [새로고침]을 눌러 보세요.</div>';return}
@@ -358,8 +367,8 @@ async function load(){
   revision=result.revision;conflicted=false;queued=null;
   const iframe=$('dashboard');
   iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
-  iframe.srcdoc=toUtf8(DASHBOARD_B64);
-  const deep=(location.hash||'').replace('#','');
+  iframe.srcdoc=dashboardHtml();
+  const deep=dashUnit()?'':(location.hash||'').replace('#','');
   if(deep)setTimeout(()=>{try{iframe.contentWindow.postMessage({moyre:1,action:'tab',tab:deep},'*')}catch(_){ }},900);
   if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels();else refreshLedgerIfChanged()},120000);
  }catch(err){showError(err)}
