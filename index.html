@@ -85,6 +85,18 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
      <div><button id="cafeSync">지금 동기화</button> <button id="cafeReload" style="background:#41577f">새로고침</button></div>
    </div>
    <div class="cards" id="chCards"></div>
+   <div class="panel" id="ydayPanel">
+     <h3>전날(어제) 매출 <span class="pill" id="ydayPill">-</span></h3>
+     <div class="sub">어제(KST) 하루 · 3채널 합산 · 취소·반품 제외 · 자사몰=주문금액 / 쿠팡·스마트스토어=결제금액</div>
+     <div class="kpis" id="ydayKpis"></div>
+     <div class="scroll" id="ydayTable" style="margin-top:12px"></div>
+   </div>
+   <div class="panel" id="prodPanel">
+     <h3>품목별 판매 수량 <span class="pill" id="prodRange">-</span></h3>
+     <div class="sub">3채널 합산 · 오늘 / 어제 / 최근 7일(어제까지) · 제품군은 상품명·옵션명 기준 자동 분류</div>
+     <div id="prodGroups" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"></div>
+     <div class="scroll" id="prodTable"></div>
+   </div>
    <div class="chgrid" id="chCards3"></div>
    <div class="panel" id="chTablePanel"><h3>3채널 한눈에</h3><div class="sub" id="chTableSub">오늘·최근 7일 매출과 주문, 채널별 상태</div><div class="scroll" id="chTable"></div></div>
    <div class="divider">자사몰(카페24) 상세</div>
@@ -140,6 +152,13 @@ function card(k,v,s,cls){return '<div class="card '+(cls||'')+'"><div class="k">
 
 /* ── 실시간 채널 (자사몰·쿠팡·스마트스토어) ───────────── */
 let cafeTimer=null;
+let chSnap=null;
+async function getChannels(force){
+ if(!auth)throw new Error('로그인이 필요합니다.');
+ if(chSnap&&!force)return chSnap;
+ const d=await run('readChannelsRealtime',auth.token);
+ chSnap=d;return d;
+}
 function setCafeWhen(s){$('cafeWhen').textContent=s}
 async function loadChannels(){
  if(!auth)return;
@@ -172,7 +191,15 @@ $('cafeReload').onclick=loadChannels;
 
 function chColor(k){return k==='cafe24'?'#7b61ff':(k==='coupang'?'#e5542b':'#03c75a')}
 
+/* ── 날짜 유틸 ─────────────────────────────────────── */
+function shiftDate(iso,n){if(!iso)return '';const d=new Date(iso+'T00:00:00Z');if(isNaN(d.getTime()))return '';d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
+function dlabel(iso){if(!iso)return '-';const p=String(iso).split('-');return (+p[1])+'/'+(+p[2])}
+function dowOf(iso){if(!iso)return '';const d=new Date(iso+'T00:00:00Z');return isNaN(d.getTime())?'':['일','월','화','수','목','금','토'][d.getUTCDay()]}
+function diffPct(cur,prev){if(!prev)return null;return (cur-prev)/prev*100}
+function diffTxt(v){if(v===null||v===undefined)return '—';return (v>=0?'+':'')+v.toFixed(1)+'%'}
+
 function renderChannels(d){
+ if(d&&d.ok)chSnap=d;
  const today=d.today||'';
  const chans=d.channels||[];
  const comb=d.combined||{today:{},d7:{}};
@@ -201,6 +228,8 @@ function renderChannels(d){
    '<div class="chnums">'+
     '<div class="chnum"><div class="l">오늘 매출</div><div class="v">'+won(c.today&&c.today.revenue)+'<small>원</small></div></div>'+
     '<div class="chnum"><div class="l">오늘 주문</div><div class="v">'+won(c.today&&c.today.orders)+'<small>건</small></div></div>'+
+    '<div class="chnum"><div class="l">어제 매출</div><div class="v">'+won(c.yday&&c.yday.revenue)+'<small>원</small></div></div>'+
+    '<div class="chnum"><div class="l">어제 주문</div><div class="v">'+won(c.yday&&c.yday.orders)+'<small>건</small></div></div>'+
     '<div class="chnum"><div class="l">최근 7일 매출</div><div class="v">'+won(c.d7&&c.d7.revenue)+'<small>원</small></div></div>'+
     '<div class="chnum"><div class="l">최근 7일 주문</div><div class="v">'+won(c.d7&&c.d7.orders)+'<small>건</small></div></div>'+
    '</div>'+
@@ -211,6 +240,10 @@ function renderChannels(d){
    (list?'<ul class="stocklist">'+list+'</ul>':'')+
    '</div>';
  }).join('');
+
+ // 2-1) 평가: 어제 + 품목
+ renderYday(d, chans, comb);
+ renderProducts(d);
 
  // 3) 3채널 표
  const rows=chans.map(c=>'<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
@@ -226,6 +259,55 @@ function renderChannels(d){
 
  // 4) 자사몰 상세
  renderCafeDetail(d.cafe24);
+}
+
+function renderYday(d, chans, comb){
+ const yd=(comb&&comb.yday)||{};
+ const ydate=d.ydayDate||shiftDate(d.today,-1);
+ const prevDate=shiftDate(ydate,-1);
+ const pill=$('ydayPill'); if(pill)pill.textContent=dlabel(ydate)+' '+dowOf(ydate)+'요일';
+ const rev=Number(yd.revenue)||0, ord=Number(yd.orders)||0, qty=Number(yd.qty)||0;
+ const d7rev=Number(comb.d7&&comb.d7.revenue)||0;
+ // 그제 매출(전일 대비)
+ let prevRev=0;
+ (chans||[]).forEach(c=>{(c.daily||[]).forEach(r=>{if(r.d===prevDate)prevRev+=Number(r.revenue)||0})});
+ const dp=diffPct(rev,prevRev);
+ const kpi=(l,v,s,color)=>'<div class="kpi"><div class="n" style="'+(color?'color:'+color:'')+'">'+v+'</div><div class="l">'+l+'</div><div style="font-size:12px;color:#7b8aa3;margin-top:2px">'+(s||'')+'</div></div>';
+ $('ydayKpis').innerHTML=
+  kpi('어제 3채널 합산 매출',man(rev)+'원',won(rev),'#12203a')+
+  kpi('어제 주문',won(ord)+'건','판매수량 '+won(qty)+'개')+
+  kpi('그제('+dlabel(prevDate)+') 대비',diffTxt(dp),prevRev?won(prevRev)+' → '+won(rev):'그제 자료 없음',dp===null?'':(dp>=0?'#0a7a3f':'#c0392b'))+
+  kpi('7일 매출 중 비중',won(d7rev?Math.round(rev/Math.max(1,d7rev)*1000)/10:0)+'%','7일 합산 '+man(d7rev)+'원');
+ const rows=(chans||[]).map(c=>{
+  const yv=(c.yday)||{orders:0,revenue:0,qty:0}, d7v=(c.d7)||{orders:0,revenue:0};
+  const pr=Number(d7v.revenue)?Math.round(Number(yv.revenue||0)/Number(d7v.revenue)*1000)/10:0;
+  return '<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
+   '<td><b>'+won(yv.revenue)+'</b></td><td>'+won(yv.orders)+'건</td><td>'+won(yv.qty)+'개</td>'+
+   '<td>'+won(d7v.revenue)+'</td><td>'+won(pr)+'%</td></tr>';
+ }).join('');
+ $('ydayTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>어제 매출</th><th>어제 주문</th><th>어제 판매수량</th><th>최근 7일 매출</th><th>7일 중 비중</th></tr></thead><tbody>'+
+  rows+'<tr class="total"><td>합계</td><td>'+won(rev)+'</td><td>'+won(ord)+'건</td><td>'+won(qty)+'개</td><td>'+won(d7rev)+'</td><td>'+(d7rev?'100%':'-')+'</td></tr></tbody></table>'+
+  '<div class="basis">어제 = '+ydate+' ('+dowOf(ydate)+') KST 하루. 자사몰은 주문금액, 쿠팡·스마트스토어는 결제금액이며 취소·반품은 뺐습니다.</div>';
+}
+
+function renderProducts(d){
+ const pr=$('prodRange'); if(pr)pr.textContent='오늘 '+dlabel(d.today)+' · 어제 '+dlabel(d.ydayDate||shiftDate(d.today,-1));
+ const groups=d.productGroups||[], lines=d.productLines||[];
+ const gk={cafe24:'#7b61ff',coupang:'#e5542b',naver:'#03c75a'};
+ $('prodGroups').innerHTML=(groups||[]).map(g=>'<span class="pill" style="font-size:13px;padding:6px 12px">'+g.group+' · 오늘 <b>'+won(g.qtyToday)+'</b> / 어제 <b>'+won(g.qtyYday)+'</b> / 7일 <b>'+won(g.qty7)+'</b>개</span>').join('')||'<span class="basis">품목 자료가 없습니다.</span>';
+ if(!lines.length){$('prodTable').innerHTML='<div class="empty">품목별 판매 자료가 아직 없습니다. [새로고침]을 눌러 보세요.</div>';return}
+ const rows=lines.map(l=>{
+  const ch=l.ch||{};
+  const cell=k=>{const v=ch[k];return v?'<b>'+won(v.qty)+'</b><span style="color:#8b97ab;font-size:12px"> · '+man(v.rev)+'</span>':'-'};
+  return '<tr><td class="name">'+l.name+(l.group?' <span class="pill" style="font-size:11px">'+l.group+'</span>':'')+'</td>'+
+   '<td><b>'+won(l.qtyToday)+'</b></td><td><b>'+won(l.qtyYday)+'</b></td><td><b>'+won(l.qty7)+'</b></td>'+
+   '<td>'+cell('cafe24')+'</td><td>'+cell('coupang')+'</td><td>'+cell('naver')+'</td>'+
+   '<td><b>'+won(l.rev7)+'</b></td></tr>';
+ }).join('');
+ const tot=lines.reduce((a,l)=>({t:a.t+(l.qtyToday||0),y:a.y+(l.qtyYday||0),w:a.w+(l.qty7||0),r:a.r+(l.rev7||0)}),{t:0,y:0,w:0,r:0});
+ $('prodTable').innerHTML='<table class="tb"><thead><tr><th>품목</th><th>오늘</th><th>어제</th><th>7일 수량</th><th>자사몰 7일</th><th>쿠팡 7일</th><th>스마트스토어 7일</th><th>7일 금액</th></tr></thead><tbody>'+
+  rows+'<tr class="total"><td>합계(상위 '+lines.length+'개)</td><td>'+won(tot.t)+'</td><td>'+won(tot.y)+'</td><td>'+won(tot.w)+'</td><td colspan="3">채널별 7일 수량</td><td>'+won(tot.r)+'</td></tr></tbody></table>'+
+  '<div class="basis">수량 = 실제 판매 개수(옵션 단위). 자사몰은 상품·옵션 단위, 쿠팡은 상품명 기준, 스마트스토어는 상품명 기준입니다. 취소·반품 제외.</div>';
 }
 
 function renderCafeDetail(s){
@@ -292,6 +374,12 @@ window.addEventListener('message',e=>{
  if(e.data.action==='sync'){
   if(auth.user!=='owner'){alert('동기화는 오너 계정만 실행할 수 있습니다.');return}
   syncChannels().then(()=>load()).catch(()=>{});return;
+ }
+ if(e.data.action==='needChannels'){
+  getChannels(true)
+   .then(d=>{$('dashboard').contentWindow.postMessage({moyre:1,action:'channels',payload:d},'*')})
+   .catch(err=>{$('dashboard').contentWindow.postMessage({moyre:1,action:'channelsError',message:(err&&err.message)||String(err)},'*')});
+  return;
  }
 });
 /* 주간 자동 연동: 다른 화면/탭에서 원장이 갱신되면 조용히 다시 불러온다(입력 중이면 건너뜀) */

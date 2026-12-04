@@ -51,15 +51,55 @@ function marketNum_(v) {
 function marketWin_() { return { orders: 0, revenue: 0, qty: 0 }; }
 function marketAdd_(w, r) { w.orders += marketNum_(r.orders); w.revenue += marketNum_(r.revenue); w.qty += marketNum_(r.qty); }
 
-// 일별 배열 → 오늘 / 최근 7일(어제까지, 카페24 탭과 같은 창)
+// 일별 배열 → 오늘 / 어제 / 최근 7일(어제까지, 카페24 탭과 같은 창)
 function marketWindows_(daily, today) {
   const t0 = new Date(today + 'T00:00:00+09:00').getTime();
   const y = marketYmd_(new Date(t0 - 86400000));
   const from = marketYmd_(new Date(t0 - 7 * 86400000));
-  const out = { today: marketWin_(), d7: marketWin_() };
+  const out = { today: marketWin_(), yday: marketWin_(), d7: marketWin_() };
   (daily || []).forEach(function (r) {
     if (r.d === today) marketAdd_(out.today, r);
+    if (r.d === y) marketAdd_(out.yday, r);
     if (r.d >= from && r.d <= y) marketAdd_(out.d7, r);
+  });
+  return out;
+}
+
+/* ── 품목(상품)별 판매 수량 ─────────────────────────────────
+ *  채널마다 내려오는 모양이 달라서 prodDays = { 'YYYY-MM-DD': [{name, qty, amount}] } 로 통일한다.
+ *  쿠팡=중계 서버 products_by_date, 네이버=주문 items(상품명·수량·결제금액), 자사몰=카페24 productDaily.
+ */
+
+function marketProdLabel_(name, option) {
+  const n = String(name || '').trim() || '(이름없음)';
+  const o = String(option || '').trim();
+  if (!o || o === '기본') return n;
+  const opt = o.replace(/^\[필수\]\s*옵션을\s*선택해\s*주세요\.?\s*=?\s*/, '').trim() || o;
+  return n + ' / ' + opt;
+}
+
+// 화면용 제품군 분류 — 상품명·옵션명에 실제로 들어 있는 말만 보고 나눈다(추정 판매 데이터 아님)
+function marketProdGroup_(label) {
+  const s = String(label || '');
+  if (/세트|SET|쟁여|\+/.test(s)) return '세트';
+  if (/노워시|트리트먼트|헤어팩/.test(s)) return '트리트먼트';
+  if (/텍스처|스프레이|픽서/.test(s)) return '텍스처라이저';
+  if (/샴푸/.test(s)) return '샴푸';
+  return '기타';
+}
+
+function marketProdPush_(box, day, label, qty, amount) {
+  if (!day) return;
+  const d = box[day] || (box[day] = {});
+  const row = d[label] || (d[label] = { name: label, qty: 0, amount: 0 });
+  row.qty += marketNum_(qty);
+  row.amount += marketNum_(amount);
+}
+
+function marketProdBatches_(box) {
+  const out = {};
+  Object.keys(box || {}).forEach(function (d) {
+    out[d] = Object.keys(box[d]).map(function (k) { return box[d][k]; });
   });
   return out;
 }
@@ -72,6 +112,14 @@ function marketFetchCoupang_(days) {
   const daily = Object.keys(byDate).sort().map(function (d) {
     const r = byDate[d] || {};
     return { d: d, orders: marketNum_(r.orders), revenue: marketNum_(r.total_amount), qty: marketNum_(r.qty) };
+  });
+  // 품목별 수량: 서버가 같은 수집 결과로 계산한 products_by_date 를 그대로 쓴다(추가 호출 없음)
+  const prodDayMap = {};
+  const pbd = orders.products_by_date || {};
+  Object.keys(pbd).forEach(function (d) {
+    (pbd[d] || []).forEach(function (p) {
+      marketProdPush_(prodDayMap, d, String(p.product || '(이름없음)').trim(), p.qty, p.amount);
+    });
   });
   const status = Object.keys(MARKET_STATUS_KO).map(function (code) {
     const b = (orders.by_status || {})[code] || {};
@@ -104,6 +152,7 @@ function marketFetchCoupang_(days) {
   return {
     key: 'coupang', label: '쿠팡', ok: orders.ok !== false,
     daily: daily, status: status, products: products,
+    prodDays: marketProdBatches_(prodDayMap),
     soldout: soldout, low: low,
     errors: (orders.errors || []).length ? ['쿠팡 주문 오류 ' + orders.errors.length + '건'] : []
   };
@@ -114,6 +163,7 @@ function marketFetchCoupang_(days) {
 function marketFetchNaver_(days) {
   const orders = marketGet_('/naver/orders?days=' + days);
   const dayMap = {};
+  const prodDayMap = {};
   (orders.items || []).forEach(function (it) {
     const d = String(it.payment_at || '').slice(0, 10);
     if (!d) return;
@@ -123,6 +173,7 @@ function marketFetchNaver_(days) {
     m.revenue += marketNum_(it.paid_amount);
     m.qty += marketNum_(it.qty);
     if (it.order_id) m.orderIds[it.order_id] = 1;
+    marketProdPush_(prodDayMap, d, String(it.product || '(이름없음)').trim(), it.qty, it.paid_amount);
   });
   const daily = Object.keys(dayMap).sort().map(function (d) {
     const m = dayMap[d];
@@ -154,6 +205,7 @@ function marketFetchNaver_(days) {
   return {
     key: 'naver', label: '스마트스토어', ok: orders.ok !== false,
     daily: daily, status: status, products: products,
+    prodDays: marketProdBatches_(prodDayMap),
     soldout: soldout, low: low,
     errors: (orders.errors || []).length ? ['네이버 주문 오류 ' + orders.errors.length + '건'] : []
   };
@@ -172,6 +224,7 @@ function marketSyncJob() {
     if (!channels[k]) return;
     const w = marketWindows_(channels[k].daily, today);
     channels[k].today = w.today;
+    channels[k].yday = w.yday;
     channels[k].d7 = w.d7;
   });
   const snap = {
@@ -217,16 +270,21 @@ function marketLoad_() {
 
 function marketCafe24Channel_(cafe, today) {
   if (!cafe || !cafe.ok) {
-    return { key: 'cafe24', label: '자사몰', ok: false, reason: cafe ? '동기화 자료 없음' : '동기화 전', today: marketWin_(), d7: marketWin_(), daily: [], status: [], soldout: [], low: [] };
+    return { key: 'cafe24', label: '자사몰', ok: false, reason: cafe ? '동기화 자료 없음' : '동기화 전', today: marketWin_(), yday: marketWin_(), d7: marketWin_(), daily: [], prodDays: {}, status: [], soldout: [], low: [] };
   }
   const daily = (cafe.daily || []).map(function (r) {
-    return { d: r.d, orders: marketNum_(r.orders), revenue: marketNum_(r.ordered), paid: marketNum_(r.paid) };
+    return { d: r.d, orders: marketNum_(r.orders), revenue: marketNum_(r.ordered), paid: marketNum_(r.paid), qty: marketNum_(r.items) };
   });
   const w = marketWindows_(daily, today);
   const st = cafe.stock || {};
+  const prodBox = {};
+  (cafe.productDaily || []).forEach(function (r) {
+    marketProdPush_(prodBox, String(r.d || '').slice(0, 10), marketProdLabel_(r.name, r.option), r.qty, r.revenue);
+  });
   return {
     key: 'cafe24', label: '자사몰', ok: true,
-    today: w.today, d7: w.d7, daily: daily,
+    today: w.today, yday: w.yday, d7: w.d7, daily: daily,
+    prodDays: marketProdBatches_(prodBox),
     syncedAtKst: cafe.syncedAtKst || '',
     status: (cafe.logistics || []).map(function (l) { return { code: l.code, label: l.label, count: marketNum_(l.count) }; }),
     products: (cafe.products || []).slice(0, 15).map(function (p) { return { name: p.name, option: p.option, qty: p.qty, revenue: p.revenue }; }),
@@ -243,26 +301,70 @@ function marketMerge_(cafe, market) {
       if (market.channels[k]) chans.push(market.channels[k]);
     });
   }
-  const combined = { today: marketWin_(), d7: marketWin_() };
+  const combined = { today: marketWin_(), yday: marketWin_(), d7: marketWin_() };
   chans.forEach(function (c) {
-    ['today', 'd7'].forEach(function (w) {
+    ['today', 'yday', 'd7'].forEach(function (w) {
       if (!c[w]) return;
       combined[w].orders += marketNum_(c[w].orders);
       combined[w].revenue += marketNum_(c[w].revenue);
       combined[w].qty += marketNum_(c[w].qty);
     });
   });
+  const t0 = new Date(today + 'T00:00:00+09:00').getTime();
+  const yday = marketYmd_(new Date(t0 - 86400000));
+  const from7 = marketYmd_(new Date(t0 - 7 * 86400000));
+  const prod = marketProductSummary_(chans, today, yday, from7);
   return {
     ok: true,
     today: today,
+    ydayDate: yday,
+    d7From: from7,
     basis: '매출 = 자사몰 주문금액 / 쿠팡·스마트스토어 결제금액 (취소·반품 제외)',
     cafe24SyncedAtKst: (cafe && cafe.syncedAtKst) || '',
     marketSyncedAtKst: (market && market.syncedAtKst) || '',
     channels: chans,
     combined: combined,
+    productLines: prod.lines,
+    productGroups: prod.groups,
     errors: (market && market.errors) || [],
     cafe24: cafe || null
   };
+}
+
+// 3채널 prodDays 를 품목 단위로 합친다 — 오늘 / 어제 / 최근 7일(어제까지)
+function marketProductSummary_(chans, today, yday, from7) {
+  const map = {};
+  chans.forEach(function (c) {
+    const pd = c.prodDays || {};
+    Object.keys(pd).forEach(function (d) {
+      if (!d) return;
+      (pd[d] || []).forEach(function (r) {
+        const label = String(r.name || '(이름없음)').trim();
+        const e = map[label] || (map[label] = {
+          name: label, group: marketProdGroup_(label),
+          qtyToday: 0, qtyYday: 0, qty7: 0, rev7: 0, ch: {}
+        });
+        const qty = marketNum_(r.qty), amt = marketNum_(r.amount);
+        if (d === today) e.qtyToday += qty;
+        if (d === yday) e.qtyYday += qty;
+        if (d >= from7 && d <= yday) {
+          e.qty7 += qty; e.rev7 += amt;
+          const ce = e.ch[c.key] || (e.ch[c.key] = { qty: 0, rev: 0 });
+          ce.qty += qty; ce.rev += amt;
+        }
+      });
+    });
+  });
+  const lines = Object.keys(map).map(function (k) { return map[k]; })
+    .sort(function (a, b) { return (b.qty7 - a.qty7) || (b.rev7 - a.rev7); });
+  const gm = {};
+  lines.forEach(function (l) {
+    const g = gm[l.group] || (gm[l.group] = { group: l.group, qtyToday: 0, qtyYday: 0, qty7: 0, rev7: 0, lines: 0 });
+    g.qtyToday += l.qtyToday; g.qtyYday += l.qtyYday; g.qty7 += l.qty7; g.rev7 += l.rev7; g.lines += 1;
+  });
+  const groups = Object.keys(gm).map(function (k) { return gm[k]; })
+    .sort(function (a, b) { return (b.qty7 - a.qty7) || (b.rev7 - a.rev7); });
+  return { lines: lines.slice(0, 30), groups: groups };
 }
 
 /* ── 5. doPost 액션 ─────────────────────────────────────── */

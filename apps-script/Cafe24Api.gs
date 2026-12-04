@@ -292,10 +292,12 @@ function cafe24BuildSnapshot_(orders, products, extra) {
   };
   const payMap = {};
   const prodMap = {};
+  const productDaily = [];
   const statusMap = {};
   const dayMap = {};
   const sums = { orders: 0, canceled: 0, ordered: 0, paid: 0, itemRevenue: 0, refund: 0 };
   const d7Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 6 * 86400000));
+  const d8Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 7 * 86400000));
   const d30Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 29 * 86400000));
 
   (orders || []).forEach(function (o) {
@@ -311,8 +313,8 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     const itemRev = items.reduce(function (a, it) { return a + cafe24Num_(it.product_price) * cafe24Num_(it.quantity || 1); }, 0);
 
     if (day >= d30Str) {
-      const dm = dayMap[day] || (dayMap[day] = { d: day, orders: 0, ordered: 0, paid: 0, itemRevenue: 0 });
-      dm.orders++; dm.ordered += amt.ordered; dm.paid += amt.paid; dm.itemRevenue += itemRev;
+      const dm = dayMap[day] || (dayMap[day] = { d: day, orders: 0, items: 0, ordered: 0, paid: 0, itemRevenue: 0 });
+      dm.orders++; dm.items += qty; dm.ordered += amt.ordered; dm.paid += amt.paid; dm.itemRevenue += itemRev;
       sums.orders++; sums.ordered += amt.ordered; sums.paid += amt.paid; sums.itemRevenue += itemRev;
       sums.refund += refund;
       if (refunded) sums.canceled++;
@@ -330,6 +332,15 @@ function cafe24BuildSnapshot_(orders, products, extra) {
       });
       p.qty += cafe24Num_(it.quantity || 1);
       p.revenue += cafe24Num_(it.product_price || it.price) * cafe24Num_(it.quantity || 1);
+      // 품목별 일자 수량: 최근 8일만 따로 남긴다(실시간 탭 품목 표·일별 상세용)
+      if (day >= d8Str) {
+        productDaily.push({
+          d: day, name: String(it.product_name || '(이름없음)'), option: opt,
+          qty: cafe24Num_(it.quantity || 1),
+          revenue: cafe24Num_(it.product_price || it.price) * cafe24Num_(it.quantity || 1),
+          channel: cafe24ItemChannel_(it)
+        });
+      }
     });
 
     if (!refunded) {
@@ -400,6 +411,7 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     channel: [ch.gonggu, ch.normal],
     payment: payList,
     products: productList,
+    productDaily: productDaily,
     logistics: logistics,
     stock: { soldout: soldout, low: low, unmanaged: unmanaged, managedCount: soldout.length + low.length },
     orderCount: (orders || []).length,
