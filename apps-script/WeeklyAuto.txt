@@ -1,10 +1,12 @@
-/** MOYRE Business OS · 주간(월~일) 자동 연동 원장 + 채널 수수료 + 품절 알림 (WeeklyAuto v1.0)
+/** MOYRE Business OS · 주간(월~일) 자동 연동 원장 + 채널 수수료 + 품절 알림 (WeeklyAuto v1.1)
  *  - 경영 대시보드 원장(state.records)에 이번 주(월 00:00 ~ 일 23:59 KST) 실적을 자동 누적한다.
  *  - 채널: 자사몰 일반 · 태원빠 공구(P000000Z) · 쿠팡 · 스마트스토어 4개로 분리
- *  - 매출 기준: 실결제(자사몰 actual_order_amount.payment_amount, 쿠팡·스마트스토어 결제금액), 취소·반품 제외
+ *  - 매출 기준: 실결제(카페24 actual_order_amount.payment_amount, 쿠팡·스마트스토어 결제금액), 취소·반품 제외
  *  - 수동 입력 주차(autoSync 없음)는 절대 건드리지 않고, 자동 주차의 광고비(adSpend)는 보존한다.
+ *  - 카페24는 이 스크립트가 직접 최근 8일 주문·상품을 조회한다(카페24 스냅샷 구조를 바꾸지 않기 위해).
  *  - 채널별 판매수수료율은 state.settings.channelFees (대시보드에서 수정), 없으면 아래 기본값
- *  - 품절·재고부족 카톡 알림: 상품별 1일 1회 + 악화(부족→품절) 시 1회 추가, 최대 5분 주기 중복 방지
+ *  - 품절·재고부족 카톡 알림: 상품별 1일 1회 + 악화(부족→품절) 시 1회 추가
+ *  - 5분 트리거 weeklyAfterSync_ (weeklyInstallTrigger 로 등록)
  */
 
 const WEEKLY_FEE_DEFAULT = {
@@ -53,41 +55,68 @@ function weeklyFees_(data) {
   const out = {};
   Object.keys(WEEKLY_FEE_DEFAULT).forEach(function (k) {
     const v = Number(saved[k]);
-    out[k] = Number.isFinite(v) && v >= 0 ? v : WEEKLY_FEE_DEFAULT[k];
+    out[k] = isFinite(v) && v >= 0 ? v : WEEKLY_FEE_DEFAULT[k];
   });
   return out;
 }
 
 function weeklyFeeRate_(fees, channel) {
   const v = Number(fees[channel]);
-  return Number.isFinite(v) && v >= 0 ? v : (WEEKLY_FEE_DEFAULT[channel] || 0);
+  return isFinite(v) && v >= 0 ? v : (WEEKLY_FEE_DEFAULT[channel] || 0);
 }
 
-/* ── 3. 일별 채널 인덱스 ────────────────────────────────── */
+/* ── 3. 카페24 직접 조회 (일별·채널별 실결제 + 재고) ────── */
 
-// { cafe_normal: { '2026-12-01': {orders, revenue, qty} }, gonggu: {...}, coupang: {...}, naver: {...} }
-function weeklyDayIndex_(cafe, market) {
-  const idx = {};
-  const put = function (key, d, rec) {
-    if (!d) return;
-    if (!idx[key]) idx[key] = {};
-    idx[key][d] = { orders: Number(rec.orders) || 0, revenue: Number(rec.revenue) || 0, qty: Number(rec.qty) || 0 };
-  };
-  ((cafe && cafe.dailyChannel) || []).forEach(function (row) {
-    if (!row || !row.d) return;
-    const n = row.normal || {};
-    const g = row.gonggu || {};
-    put('cafe_normal', row.d, { orders: n.orders, revenue: n.paid, qty: n.items });
-    put('gonggu', row.d, { orders: g.orders, revenue: g.paid, qty: g.items });
+function weeklyCafePull_(fromYmd, toYmd) {
+  const out = { days: {}, stock: [], ok: false, error: '', orders: 0 };
+  let orders = [];
+  try {
+    orders = cafe24FetchOrdersSafe_(fromYmd, toYmd) || [];
+    out.ok = true;
+  } catch (e) {
+    out.error = e.message || String(e);
+    Logger.log('weekly cafe24 orders: ' + out.error);
+  }
+  out.orders = orders.length;
+  orders.forEach(function (o) {
+    if (cafe24IsCanceled_(o)) return;                       // 취소·반품 제외
+    const day = String(o.order_date || '').slice(0, 10);
+    if (!day || day < fromYmd || day > toYmd) return;
+    const items = o.items || [];
+    let gong = false, qty = 0;
+    items.forEach(function (it) {
+      if (cafe24ItemChannel_(it) === 'gonggu') gong = true;
+      qty += cafe24Num_(it.quantity || 1);
+    });
+    const amt = cafe24OrderAmounts_(o);
+    const key = gong ? 'gonggu' : 'normal';
+    const d = out.days[day] || (out.days[day] = {
+      normal: { orders: 0, items: 0, paid: 0 },
+      gonggu: { orders: 0, items: 0, paid: 0 }
+    });
+    d[key].orders++;
+    d[key].items += qty || 1;
+    d[key].paid += amt.actual;
   });
-  const mk = (market && market.channels) || {};
-  ['coupang', 'naver'].forEach(function (k) {
-    const ch = mk[k];
-    ((ch && ch.daily) || []).forEach(function (r) {
-      put(k, r.d, { orders: r.orders, revenue: r.revenue, qty: r.qty });
+
+  let products = [];
+  try { products = cafe24FetchProducts_() || []; } catch (e) { Logger.log('weekly cafe24 products: ' + (e.message || e)); }
+  products.forEach(function (p) {
+    const name = String(p.product_name || '');
+    const variants = p.variants || [];
+    const vList = variants.length ? variants : [p];
+    vList.forEach(function (v) {
+      const label = name + (v.option_value ? ' / ' + v.option_value : '');
+      const vKeys = Object.keys(v || {});
+      const qKey = vKeys.indexOf('quantity') >= 0 ? 'quantity' : vKeys.filter(function (k) { return /stock/i.test(k); })[0];
+      const managed = String(v.use_inventory || '') === 'T' || (!variants.length && !!qKey);
+      if (!managed) return;
+      const qty = cafe24Num_(qKey ? v[qKey] : '');
+      const soldFlag = String(v.display_soldout || v.sold_out || '') === 'T';
+      out.stock.push({ label: label, stock: qty, soldout: (soldFlag || qty <= 0) });
     });
   });
-  return idx;
+  return out;
 }
 
 /* ── 4. 주간 원장 병합 ──────────────────────────────────── */
@@ -98,7 +127,7 @@ function weeklyRowId_(weekStart, channelKey) {
   return base * 10 + (i < 0 ? 9 : i);
 }
 
-function weeklyMergeRows_(data, cafe, market, now) {
+function weeklyMergeRows_(data, cafeDays, market, now) {
   const notes = [];
   let changed = false;
   const today = weeklyYmd_(now);
@@ -111,11 +140,9 @@ function weeklyMergeRows_(data, cafe, market, now) {
   if (data.settings.stockAlertThreshold == null) { data.settings.stockAlertThreshold = WEEKLY_STOCK_DEFAULT; changed = true; }
   if (!Array.isArray(data.records)) data.records = [];
 
-  const idx = weeklyDayIndex_(cafe, market);
-  const minDay = weeklyAddDays_(today, -7);   // 8일 창(오늘 포함) 중 가장 이른 날
   const prevStart = weeklyAddDays_(weekStart, -7);
   const weeks = [{ start: weekStart, end: weekEnd }];
-  if (prevStart >= minDay) weeks.push({ start: prevStart, end: weeklyAddDays_(prevStart, 6) });
+  if (prevStart >= weeklyAddDays_(today, -7)) weeks.push({ start: prevStart, end: weeklyAddDays_(prevStart, 6) });
 
   weeks.forEach(function (wk) {
     const label = weeklyLabel_(wk.start);
@@ -126,9 +153,18 @@ function weeklyMergeRows_(data, cafe, market, now) {
       days.push(d);
     }
     WEEKLY_CHANNELS.forEach(function (ch) {
-      const src = idx[ch.key] || {};
       const fresh = {};
-      days.forEach(function (d) { if (src[d]) fresh[d] = src[d]; });
+      days.forEach(function (d) {
+        let rec = null;
+        if (ch.key === 'cafe_normal' || ch.key === 'gonggu') {
+          const c = cafeDays[d] && cafeDays[d][ch.key === 'gonggu' ? 'gonggu' : 'normal'];
+          if (c) rec = { orders: c.orders, revenue: c.paid, qty: c.items };
+        } else {
+          const mk = ((market && market.channels && market.channels[ch.key]) || {}).daily || [];
+          mk.forEach(function (r) { if (r.d === d) rec = { orders: r.orders, revenue: r.revenue, qty: r.qty }; });
+        }
+        if (rec) fresh[d] = rec;
+      });
 
       const existing = data.records.filter(function (r) { return r && r.autoSync && r.weekStart === wk.start && r.channelKey === ch.key; })[0];
       if (!existing && !Object.keys(fresh).length) return;   // 아직 자료 없음 → 빈 행 만들지 않음
@@ -230,22 +266,28 @@ function weeklySaveState_(data) {
 
 /* ── 6. 주간 원장 동기화 ───────────────────────────────── */
 
-function weeklyLedgerSync() {
-  const out = { ok: false, atKst: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss') };
-  let cafe = null, market = null;
-  try { if (typeof cafe24Load_ === 'function') cafe = cafe24Load_(); } catch (e) { out.cafeError = e.message; }
+function weeklyLedgerSync(cafePull) {
+  const now = new Date();
+  const out = { ok: false, atKst: Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss') };
+  const weekStart = weeklyMonday_(now);
+  const today = weeklyYmd_(now);
+  let market = null;
   try { if (typeof marketLoad_ === 'function') market = marketLoad_(); } catch (e) { out.marketError = e.message; }
-  if (!cafe && !market) { out.skipped = '스냅샷 없음'; return out; }
+
+  const cafe = cafePull || weeklyCafePull_(weeklyAddDays_(today, -7), today);
+  out.cafe24 = { ok: cafe.ok, orders: cafe.orders, error: cafe.error, days: Object.keys(cafe.days).length, stock: cafe.stock.length };
+  if (!cafe.ok && !market) { out.skipped = '카페24·마켓 자료 없음'; return out; }
+
   const st = readRaw_();
   if (!st.data) { out.skipped = '원장 데이터 없음'; return out; }
 
   const data = JSON.parse(JSON.stringify(st.data));
-  const res = weeklyMergeRows_(data, cafe, market, new Date());
-  out.weekStart = res.weekStart;
-  out.weekEnd = res.weekEnd;
+  const res = weeklyMergeRows_(data, cafe.days, market, now);
+  out.weekStart = weekStart;
+  out.weekEnd = weeklyAddDays_(weekStart, 6);
   out.changed = res.changed;
   out.notes = res.notes;
-  out.rows = data.records.filter(function (r) { return r && r.autoSync && r.weekStart === res.weekStart; })
+  out.rows = data.records.filter(function (r) { return r && r.autoSync && r.weekStart === weekStart; })
     .map(function (r) { return { channel: r.channel, revenue: r.revenue, orders: r.orders, feeRate: r.feeRate, feeCost: r.feeCost, net: r.netSettlement, adSpend: r.adSpend }; });
   if (res.changed) {
     try {
@@ -269,19 +311,13 @@ function weeklyLedgerSync() {
 
 /* ── 7. 품절·재고부족 카톡 알림 ─────────────────────────── */
 
-function weeklyStockItems_() {
+function weeklyStockItems_(cafeStock) {
   const items = [];
-  let cafe = null, market = null;
-  try { if (typeof cafe24Load_ === 'function') cafe = cafe24Load_(); } catch (e) { }
-  try { if (typeof marketLoad_ === 'function') market = marketLoad_(); } catch (e) { }
-  const st = (cafe && cafe.stock) || {};
-  (st.stockAll || st.soldout || []).forEach(function (v) {
+  (cafeStock || []).forEach(function (v) {
     items.push({ key: 'cafe24|' + v.label, channel: '자사몰', label: v.label, stock: Number(v.stock) || 0, soldout: !!v.soldout });
   });
-  if (!st.stockAll) {
-    (st.soldout || []).forEach(function (v) { items.push({ key: 'cafe24|' + v.label, channel: '자사몰', label: v.label, stock: Number(v.stock) || 0, soldout: true }); });
-    (st.low || []).forEach(function (v) { items.push({ key: 'cafe24|' + v.label, channel: '자사몰', label: v.label, stock: Number(v.stock) || 0, soldout: false }); });
-  }
+  let market = null;
+  try { if (typeof marketLoad_ === 'function') market = marketLoad_(); } catch (e) { }
   const mk = (market && market.channels) || {};
   const cp = mk.coupang;
   ((cp && cp.products) || []).forEach(function (p) {
@@ -300,34 +336,31 @@ function weeklyStockItems_() {
   return items;
 }
 
-function weeklyStockAlertJob() {
+function weeklyStockAlertJob(cafeStock) {
   const out = { ok: false, sent: false };
   let data = null;
   try { data = readRaw_().data; } catch (e) { out.error = e.message; return out; }
   const threshold = Number((data && data.settings && data.settings.stockAlertThreshold));
-  const T = Number.isFinite(threshold) && threshold > 0 ? threshold : WEEKLY_STOCK_DEFAULT;
+  const T = isFinite(threshold) && threshold > 0 ? threshold : WEEKLY_STOCK_DEFAULT;
   out.threshold = T;
 
-  const all = weeklyStockItems_();
+  const all = weeklyStockItems_(cafeStock);
   const watch = all.filter(function (it) { return it.soldout || it.stock <= T; });
   out.watch = watch.length;
   out.soldout = watch.filter(function (it) { return it.soldout; }).length;
   out.low = watch.filter(function (it) { return !it.soldout; }).length;
+  if (!all.length) { out.skipped = '재고 자료 없음'; return out; }
 
   const props = PropertiesService.getScriptProperties();
   let state = {};
   try { state = JSON.parse(props.getProperty(WEEKLY_STOCK_STATE) || '{}') || {}; } catch (e) { state = {}; }
   const today = weeklyYmd_(new Date());
 
-  // 회복·판매중단 품목은 기록에서 제거해 다음 하락 때 다시 알린다
   const live = {};
-  all.forEach(function (it) { if (it.soldout || it.stock <= T) live[it.key] = 1; });
+  watch.forEach(function (it) { live[it.key] = 1; });
   Object.keys(state).forEach(function (k) {
     if (!live[k]) delete state[k];
-  });
-  // 오래된 기록 정리
-  Object.keys(state).forEach(function (k) {
-    if (!state[k] || !state[k].d || state[k].d < weeklyAddDays_(today, -7)) delete state[k];
+    else if (!state[k] || !state[k].d || state[k].d < weeklyAddDays_(today, -7)) delete state[k];
   });
 
   const target = watch.filter(function (it) {
@@ -374,30 +407,44 @@ function weeklyStockAlertJob() {
   return out;
 }
 
-/* ── 8. 5분 동기화 후크 ────────────────────────────────── */
+/* ── 8. 5분 실행 + 트리거 ──────────────────────────────── */
 
 function weeklyAfterSync_() {
   const out = {};
-  try { out.ledger = weeklyLedgerSync(); } catch (e) { out.ledger = { ok: false, error: e.message }; Logger.log('weekly ledger: ' + e.message); }
-  try { out.stock = weeklyStockAlertJob(); } catch (e) { out.stock = { ok: false, error: e.message }; Logger.log('weekly stock: ' + e.message); }
+  const today = weeklyYmd_(new Date());
+  let cafe = null;
+  try { cafe = weeklyCafePull_(weeklyAddDays_(today, -7), today); } catch (e) { Logger.log('weekly cafe pull: ' + (e.message || e)); }
+  try { out.ledger = weeklyLedgerSync(cafe); } catch (e) { out.ledger = { ok: false, error: e.message }; Logger.log('weekly ledger: ' + e.message); }
+  try { out.stock = weeklyStockAlertJob(cafe ? cafe.stock : null); } catch (e) { out.stock = { ok: false, error: e.message }; Logger.log('weekly stock: ' + e.message); }
   return out;
 }
 
-// 편집기에서 손으로 돌려보는 확인용(알림은 보내지 않음)
+function weeklyInstallTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'weeklyAfterSync_') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('weeklyAfterSync_').timeBased().everyMinutes(5).create();
+  const n = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'weeklyAfterSync_'; }).length;
+  Logger.log('주간 자동 연동 트리거 ' + n + '개 등록');
+  return '주간 자동 연동 트리거 ' + n + '개 등록(5분)';
+}
+
+// 편집기에서 손으로 돌려보는 확인용(카톡은 보내지 않음)
 function weeklyPreview() {
-  const cafe = (typeof cafe24Load_ === 'function') ? cafe24Load_() : null;
-  const market = (typeof marketLoad_ === 'function') ? marketLoad_() : null;
-  const idx = weeklyDayIndex_(cafe, market);
-  const ws = weeklyMonday_(new Date());
-  const out = { weekStart: ws, weekEnd: weeklyAddDays_(ws, 6), label: weeklyLabel_(ws), days: {} };
+  const now = new Date();
+  const today = weeklyYmd_(now);
+  const ws = weeklyMonday_(now);
+  const cafe = weeklyCafePull_(weeklyAddDays_(today, -7), today);
+  const out = { weekStart: ws, weekEnd: weeklyAddDays_(ws, 6), label: weeklyLabel_(ws), cafeOk: cafe.ok, orders: cafe.orders, channels: {} };
   WEEKLY_CHANNELS.forEach(function (ch) {
-    const src = idx[ch.key] || {};
     let rev = 0, ord = 0, n = 0;
-    Object.keys(src).forEach(function (d) {
+    Object.keys(cafe.days).forEach(function (d) {
       if (d < ws || d > out.weekEnd) return;
-      rev += src[d].revenue; ord += src[d].orders; n++;
+      const c = cafe.days[d][ch.key === 'gonggu' ? 'gonggu' : 'normal'];
+      if (!c) return;
+      if (ch.key === 'cafe_normal' || ch.key === 'gonggu') { rev += c.paid; ord += c.orders; n++; }
     });
-    out.days[ch.label] = { revenue: rev, orders: ord, days: n };
+    out.channels[ch.label] = { revenue: rev, orders: ord, days: n };
   });
   Logger.log(JSON.stringify(out));
   return out;
