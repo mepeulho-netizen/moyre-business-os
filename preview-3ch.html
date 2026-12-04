@@ -194,6 +194,7 @@ function renderChannels(d){
   const so=(c.soldout||[]),lo=(c.low||[]);
   const st=(c.status||[]).filter(s=>Number(s.count)>0);
   const stLabel=c.key==='cafe24'?'최근 30일 주문 상태':'최근 8일 주문 상태';
+  const d7=c.d7||{}, avg=Math.round((d7.revenue||0)/7), aov=d7.orders?Math.round(d7.revenue/d7.orders):0;
   const tag=(so.length?'<span class="tag so">품절 '+so.length+'</span>':'')+(lo.length?'<span class="tag lo">재고부족 '+lo.length+'</span>':'')+(!so.length&&!lo.length?'<span class="tag ok">품절·부족 없음</span>':'');
   const list=so.concat(lo).slice(0,4).map(x=>'<li>'+(x.label||'')+(x.stock!==undefined?' — 재고 '+won(x.stock):'')+'</li>').join('');
   return '<div class="chcard '+c.key+'"><h4>'+c.label+'<span>'+(c.syncedAtKst||d.marketSyncedAtKst||'')+'</span></h4>'+
@@ -204,6 +205,8 @@ function renderChannels(d){
     '<div class="chnum"><div class="l">최근 7일 주문</div><div class="v">'+won(c.d7&&c.d7.orders)+'<small>건</small></div></div>'+
    '</div>'+
    '<div class="chrow"><span>'+stLabel+'</span><span>'+st.map(s=>s.label+' '+won(s.count)).join(' · ')+'</span></div>'+
+   '<div class="chrow"><span>7일 하루평균 매출</span><span><b>'+won(avg)+'원</b></span></div>'+
+   '<div class="chrow"><span>7일 객단가</span><span><b>'+won(aov)+'원</b></span></div>'+
    '<div class="stockline">'+tag+'</div>'+
    (list?'<ul class="stocklist">'+list+'</ul>':'')+
    '</div>';
