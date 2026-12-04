@@ -48,6 +48,12 @@ function weeklyLabel_(weekStart) {
   return m + '월 ' + (Math.floor((d - 1) / 7) + 1) + '주차';
 }
 
+// 레코드의 date는 '월 귀속'을 표시한다. 주차 시작일(월요일)을 넣으면
+// 11/30~12/06 같은 주차가 11월로 집계되므로 그 주 목요일(주차 이름의 달)을 쓴다.
+function weeklyMonthDate_(weekStart) {
+  return weeklyAddDays_(weekStart, 3);
+}
+
 /* ── 2. 수수료율 ────────────────────────────────────────── */
 
 function weeklyFees_(data) {
@@ -192,9 +198,9 @@ function weeklyMergeRows_(data, cafeDays, market, now) {
       const updatedAt = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
 
       if (existing) {
-        const before = JSON.stringify([existing.revenue, existing.orders, existing.units, existing.feeRate, existing.feeCost, existing.daily, existing.period, existing.weekEnd]);
+        const before = JSON.stringify([existing.revenue, existing.orders, existing.units, existing.feeRate, existing.feeCost, existing.daily, existing.period, existing.weekEnd, existing.date]);
         existing.period = label;
-        existing.date = wk.start;
+        existing.date = weeklyMonthDate_(wk.start);
         existing.weekEnd = wk.end;
         existing.channel = ch.label;
         existing.revenue = revenue;
@@ -208,13 +214,13 @@ function weeklyMergeRows_(data, cafeDays, market, now) {
         existing.autoSync = true;
         existing.updatedAt = updatedAt;
         if (typeof existing.adSpend !== 'number') existing.adSpend = Number(existing.adSpend) || 0;
-        const after = JSON.stringify([existing.revenue, existing.orders, existing.units, existing.feeRate, existing.feeCost, existing.daily, existing.period, existing.weekEnd]);
+        const after = JSON.stringify([existing.revenue, existing.orders, existing.units, existing.feeRate, existing.feeCost, existing.daily, existing.period, existing.weekEnd, existing.date]);
         if (before !== after) changed = true;
       } else {
         data.records.push({
           id: weeklyRowId_(wk.start, ch.key),
           period: label,
-          date: wk.start,
+          date: weeklyMonthDate_(wk.start),
           weekStart: wk.start,
           weekEnd: wk.end,
           channel: ch.label,

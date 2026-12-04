@@ -344,7 +344,7 @@
     var r = (state.records || []).filter(function (x) { return x && x.autoSync && x.weekStart === ws && x.channelKey === key; })[0];
     if (!r) {
       var name = (WEEK_LABELS.filter(function (p) { return p[1] === key; })[0] || ['기타'])[0];
-      r = { id: Number(ws.replace(/-/g, '')) * 10 + WEEK_LABELS.map(function (p) { return p[1]; }).indexOf(key), period: labelOfWeek(ws), date: ws, weekStart: ws, weekEnd: ws, channel: name, channelKey: key, revenue: 0, orders: 0, units: 0, adSpend: 0, feeRate: feeRateOf(name), feeCost: 0, netSettlement: 0, daily: {}, basis: '실결제', autoSync: true, detailCost: false, updatedAt: '' };
+      r = { id: Number(ws.replace(/-/g, '')) * 10 + WEEK_LABELS.map(function (p) { return p[1]; }).indexOf(key), period: labelOfWeek(ws), date: (weekThuDate(ws) ? weekThuDate(ws).y + '-' + finPad(weekThuDate(ws).m) + '-' + finPad(weekThuDate(ws).d) : ws), weekStart: ws, weekEnd: ws, channel: name, channelKey: key, revenue: 0, orders: 0, units: 0, adSpend: 0, feeRate: feeRateOf(name), feeCost: 0, netSettlement: 0, daily: {}, basis: '실결제', autoSync: true, detailCost: false, updatedAt: '' };
       state.records.push(r);
     }
     r.adSpend = v;
@@ -689,6 +689,32 @@
   }
 
   var saleMonth = 'all', saleChannel = '전체', saleOpen = {}, saleGroupCache = [];
+
+  /* ── 월 귀속 보정 (경영 대시보드 월별·분기·연도 집계) ────────
+   *  자동 연동 주차는 weekStart(월요일)가 11/30이면 12월 1주차인데,
+   *  date를 그대로 읽으면 11월로 잡혔다. 주차 레코드는 주차 이름이 속한 달
+   *  (목요일 기준)을 쓰게 한다. 기존 레코드도 이 오버라이드로 바로 교정된다.
+   * ------------------------------------------------------------ */
+  function weekThuDate(ws) {
+    if (!ws) return null;
+    var d = new Date(Date.UTC(+ws.slice(0, 4), +ws.slice(5, 7) - 1, +ws.slice(8, 10) + 3));
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+  }
+  var _aggDateOf = aggDateOf;
+  aggDateOf = function (r) {
+    if (r && r.weekStart) { var t = weekThuDate(r.weekStart); if (t) return t; }
+    var lab = String((r && r.period) || '').trim();
+    var m = lab.match(/^(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:(\d{1,2})\s*주차|(\d{1,2})\s*주)/);
+    if (m) {
+      var mo = +m[2];
+      if (mo >= 1 && mo <= 12) {
+        var y = m[1] ? +m[1] : 0;
+        if (!y) { var base = _aggDateOf(r); y = base ? base.y : new Date().getFullYear(); }
+        return { y: y, m: mo, d: 1 };
+      }
+    }
+    return _aggDateOf(r);
+  };
 
   function ymText(ym) { return ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월'; }
   function saleMonths() {
