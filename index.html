@@ -277,6 +277,8 @@ async function load(){
   const iframe=$('dashboard');
   iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
   iframe.srcdoc=toUtf8(DASHBOARD_B64);
+  const deep=(location.hash||'').replace('#','');
+  if(deep)setTimeout(()=>{try{iframe.contentWindow.postMessage({moyre:1,action:'tab',tab:deep},'*')}catch(_){ }},900);
   if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels();else refreshLedgerIfChanged()},120000);
  }catch(err){showError(err)}
 }
