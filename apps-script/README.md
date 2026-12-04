@@ -5,9 +5,11 @@ Apps Script 편집기(`script.google.com`)에 접속할 수 없을 때 원본 �
 
 | 파일 | 역할 |
 |---|---|
-| `Cafe24Api.gs` | 카페24 OAuth 토큰 발급·자동 갱신, 주문/상품 조회, 4개 카테고리 집계 스냅샷(`daily`·`sums` 포함), 5분 자동 동기화 트리거 |
+| `Cafe24Api.gs` | 카페24 OAuth 토큰 발급·자동 갱신, 주문/상품 조회, 4개 카테고리 집계 스냅샷(`daily`·`sums`·`productDaily` 포함), 5분 자동 동기화 트리거 |
+| `Cafe24Api.txt` | `Cafe24Api.gs`의 평문 사본 — Apps Script 편집기에 붙여넣기용. 고칠 때는 `.gs`와 `.txt`를 함께 갱신한다. |
 | `MarketApi.gs` | 쿠팡·스마트스토어 실시간 연동 — Lightsail 중계 서버(`https://15.165.220.18.sslip.io`) 경유, 3채널 병합(`readChannelsRealtime`), 5분 동기화(`marketSyncJob`), 오너 전용 `syncChannelsNow`/`marketSetup` |
 | `MarketApi.txt` | `MarketApi.gs`의 평문 사본 — Apps Script 편집기에 **Ctrl+A → Ctrl+V로 붙여넣기** 할 때만 쓴다(편집기 코드 영역은 파일 업로드를 지원하지 않음). 고칠 때는 `.gs`와 `.txt`를 함께 갱신한다. |
+| `Dashboard.v28.txt` | 배포 중인 `Dashboard.html` 원본(v28) — 경영 대시보드 [일별] 탭 포함. `DashboardV20_addon.js` 말미에 같은 코드가 읽기용으로 들어 있다. |
 | `Setup.gs` | 최초 1회용 도우미(인증 코드 교환, API 응답 확인). 설정이 끝나면 지워도 됩니다. |
 | `Code.gs` (보관 안 함) | 로그인·저장·백업·doPost 라우터. 85KB라 이 폴더에는 사본이 없고 편집기에서 직접 관리한다. |
 
@@ -24,6 +26,8 @@ Apps Script 편집기(`script.google.com`)에 접속할 수 없을 때 원본 �
 - 갱신: `marketSyncJob` 5분 트리거(2026-12-04 등록) · 화면 [지금 동기화]는 `syncChannelsNow`(카페24+마켓 동시 갱신, 약 45초)
 - 매출 기준: 자사몰=주문금액, 쿠팡=결제금액(상품가+배송비), 스마트스토어=결제금액, 취소·반품 제외
 - 상태 건수 기준: 카페24=최근 30일 주문의 현재 상태, 쿠팡·스마트스토어=조회 구간(최근 8일)의 상태
+- v28 추가: 채널별 `yday`(전날 KST) 창, `prodDays`(날짜→품목별 수량·금액), 병합 결과 `productLines`·`productGroups`(제품군 자동 분류) — 실시간 채널의 전날 매출·품목별 판매 수량과 경영 대시보드 [일별]이 이 값을 쓴다.
+- 쿠팡 중계 서버(`/coupang/orders/summary`)가 v28에서 `products`·`products_by_date`를 함께 내려준다(같은 수집 결과로 계산, 추가 호출 없음). 네이버는 주문 items(상품명·수량·결제금액)를, 자사몰은 카페24 `productDaily`를 쓴다.
 
 ## 카페24 실시간 (Cafe24Api.gs)
 - 인증: 카페24 개발자센터 앱 `MOYRE Business OS`(Client ID `XmQ4RxFeCCiEDPKuwLAIQE`) / Redirect URI `https://moyre.co.kr`
