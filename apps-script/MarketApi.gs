@@ -1,0 +1,310 @@
+/** MOYRE Business OS · 쿠팡 + 스마트스토어 실시간 연동 (MarketApi v1.0)
+ *  - 모든 외부 호출은 Lightsail 중계 서버(https://15.165.220.18.sslip.io)를 거친다.
+ *    쿠팡 HMAC 서명·네이버 bcrypt 서명은 서버에서만 계산하고, 키는 서버 secrets.enc(암호문)에만 있다.
+ *  - PROXY_URL / PROXY_AUTH_TOKEN 은 코드에 하드코딩하지 않고 스크립트 속성에만 둔다.
+ *  - 5분 트리거 marketSyncJob · 오너 전용 [지금 동기화] syncChannelsNow
+ *  - 읽기 readChannelsRealtime 은 로그인한 모든 계정(owner/taewon/manager) 허용
+ */
+
+const MARKET_SHEET = '__MOYRE_MARKET';
+const MARKET_CACHE_KEY = 'MARKET_SNAPSHOT';
+const MARKET_CACHE_SEC = 21600;
+const MARKET_STATUS_KO = {
+  ACCEPT: '결제완료', INSTRUCT: '상품준비중', DEPARTURE: '배송지시',
+  DELIVERING: '배송중', FINAL_DELIVERY: '배송완료', NONE_TRACKING: '직접배송'
+};
+const NAVER_STATUS_ORDER = ['PAYED', 'DELIVERING', 'DELIVERED', 'PURCHASE_DECIDED', 'CANCELED', 'RETURNED'];
+
+/* ── 0. 공통 ────────────────────────────────────────────── */
+
+function marketProps_() { return PropertiesService.getScriptProperties(); }
+
+function marketProxy_() {
+  const p = marketProps_();
+  const url = String(p.getProperty('PROXY_URL') || '').replace(/\/+$/, '');
+  const token = String(p.getProperty('PROXY_AUTH_TOKEN') || '').trim();
+  if (!url || !token) throw Error('중계 서버 설정이 없습니다. PROXY_URL / PROXY_AUTH_TOKEN 스크립트 속성을 확인하세요.');
+  return { url: url, token: token };
+}
+
+function marketGet_(path) {
+  const cfg = marketProxy_();
+  const res = UrlFetchApp.fetch(cfg.url + path, {
+    method: 'get',
+    headers: { 'X-Proxy-Token': cfg.token, Accept: 'application/json' },
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  const code = res.getResponseCode();
+  const text = res.getContentText();
+  let json; try { json = JSON.parse(text); } catch (e) { json = null; }
+  if (code >= 300 || !json) throw Error('중계 서버 오류(' + code + ') ' + path + ': ' + text.slice(0, 200));
+  return json;
+}
+
+function marketYmd_(d) { return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd'); }
+function marketNum_(v) {
+  if (v === null || v === undefined) return 0;
+  const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+function marketWin_() { return { orders: 0, revenue: 0, qty: 0 }; }
+function marketAdd_(w, r) { w.orders += marketNum_(r.orders); w.revenue += marketNum_(r.revenue); w.qty += marketNum_(r.qty); }
+
+// 일별 배열 → 오늘 / 최근 7일(어제까지, 카페24 탭과 같은 창)
+function marketWindows_(daily, today) {
+  const t0 = new Date(today + 'T00:00:00+09:00').getTime();
+  const y = marketYmd_(new Date(t0 - 86400000));
+  const from = marketYmd_(new Date(t0 - 7 * 86400000));
+  const out = { today: marketWin_(), d7: marketWin_() };
+  (daily || []).forEach(function (r) {
+    if (r.d === today) marketAdd_(out.today, r);
+    if (r.d >= from && r.d <= y) marketAdd_(out.d7, r);
+  });
+  return out;
+}
+
+/* ── 1. 쿠팡 ────────────────────────────────────────────── */
+
+function marketFetchCoupang_(days) {
+  const orders = marketGet_('/coupang/orders/summary?days=' + days);
+  const byDate = orders.by_date || {};
+  const daily = Object.keys(byDate).sort().map(function (d) {
+    const r = byDate[d] || {};
+    return { d: d, orders: marketNum_(r.orders), revenue: marketNum_(r.total_amount), qty: marketNum_(r.qty) };
+  });
+  const status = Object.keys(MARKET_STATUS_KO).map(function (code) {
+    const b = (orders.by_status || {})[code] || {};
+    return { code: code, label: MARKET_STATUS_KO[code], count: marketNum_(b.orders), amount: marketNum_(b.total_amount) };
+  });
+  let products = [], soldout = [], low = [];
+  try {
+    const res = marketGet_('/coupang/products?stock=true');
+    products = (res.products || []).map(function (p) {
+      const opts = (p.stock || []).map(function (s) {
+        const state = s.state || '';
+        return {
+          option: s.item_name || '기본', stock: marketNum_(s.amount_in_stock),
+          state: state, price: marketNum_(s.sale_price)
+        };
+      });
+      opts.forEach(function (o) {
+        const label = (p.sellerProductName || '(이름없음)') + ' / ' + o.option;
+        if (o.state === '품절') soldout.push({ label: label, stock: o.stock });
+        else if (o.state === '판매중' && o.stock <= 10) low.push({ label: label, stock: o.stock });
+      });
+      return {
+        id: p.sellerProductId, name: p.sellerProductName, status: p.statusName || '',
+        options: opts, summary: p.stock_summary || null
+      };
+    });
+  } catch (e) {
+    products = [];
+  }
+  return {
+    key: 'coupang', label: '쿠팡', ok: orders.ok !== false,
+    daily: daily, status: status, products: products,
+    soldout: soldout, low: low,
+    errors: (orders.errors || []).length ? ['쿠팡 주문 오류 ' + orders.errors.length + '건'] : []
+  };
+}
+
+/* ── 2. 스마트스토어(네이버) ────────────────────────────── */
+
+function marketFetchNaver_(days) {
+  const orders = marketGet_('/naver/orders?days=' + days);
+  const dayMap = {};
+  (orders.items || []).forEach(function (it) {
+    const d = String(it.payment_at || '').slice(0, 10);
+    if (!d) return;
+    if (it.status === 'CANCELED' || it.status === 'RETURNED') return;
+    const m = dayMap[d] || (dayMap[d] = { d: d, orders: 0, revenue: 0, qty: 0, orderIds: {} });
+    m.orders += 1;
+    m.revenue += marketNum_(it.paid_amount);
+    m.qty += marketNum_(it.qty);
+    if (it.order_id) m.orderIds[it.order_id] = 1;
+  });
+  const daily = Object.keys(dayMap).sort().map(function (d) {
+    const m = dayMap[d];
+    return { d: d, orders: Object.keys(m.orderIds).length || m.orders, revenue: m.revenue, qty: m.qty };
+  });
+  const status = NAVER_STATUS_ORDER.map(function (code) {
+    const b = (orders.by_status || {})[code] || {};
+    return {
+      code: code, label: ({ PAYED: '결제완료', DELIVERING: '배송중', DELIVERED: '배송완료', PURCHASE_DECIDED: '구매확정', CANCELED: '취소', RETURNED: '반품' })[code] || code,
+      count: marketNum_(b.product_orders), amount: marketNum_(b.paid_amount)
+    };
+  });
+  let products = [], soldout = [], low = [];
+  try {
+    const res = marketGet_('/naver/products');
+    products = (res.products || []).map(function (p) {
+      return {
+        id: p.channel_product_no, name: p.name, status: p.status_ko || p.status,
+        stock: marketNum_(p.stock_quantity), price: marketNum_(p.discounted_price || p.sale_price), options: []
+      };
+    });
+    products.forEach(function (p) {
+      if (p.status === '품절' || (p.status === '판매중' && p.stock <= 0)) soldout.push({ label: p.name, stock: p.stock });
+      else if (p.status === '판매중' && p.stock <= 10) low.push({ label: p.name, stock: p.stock });
+    });
+  } catch (e) {
+    products = [];
+  }
+  return {
+    key: 'naver', label: '스마트스토어', ok: orders.ok !== false,
+    daily: daily, status: status, products: products,
+    soldout: soldout, low: low,
+    errors: (orders.errors || []).length ? ['네이버 주문 오류 ' + orders.errors.length + '건'] : []
+  };
+}
+
+/* ── 3. 동기화·저장 ─────────────────────────────────────── */
+
+function marketSyncJob() {
+  const days = 8;                       // 오늘 + 어제까지 7일
+  const errors = [], channels = {};
+  try { channels.coupang = marketFetchCoupang_(days); } catch (e) { errors.push('쿠팡: ' + e.message); }
+  try { channels.naver = marketFetchNaver_(days); } catch (e) { errors.push('스마트스토어: ' + e.message); }
+  const now = new Date();
+  const today = marketYmd_(now);
+  ['coupang', 'naver'].forEach(function (k) {
+    if (!channels[k]) return;
+    const w = marketWindows_(channels[k].daily, today);
+    channels[k].today = w.today;
+    channels[k].d7 = w.d7;
+  });
+  const snap = {
+    ok: errors.length === 0,
+    syncedAt: now.toISOString(),
+    syncedAtKst: Utilities.formatDate(now, 'Asia/Seoul', 'MM-dd HH:mm'),
+    today: today,
+    channels: channels,
+    errors: errors
+  };
+  marketSave_(snap);
+  return snap;
+}
+
+function marketSave_(obj) {
+  const json = JSON.stringify(obj);
+  try { CacheService.getScriptCache().put(MARKET_CACHE_KEY, json, MARKET_CACHE_SEC); } catch (e) { }
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sh = ss.getSheetByName(MARKET_SHEET);
+  if (!sh) { sh = ss.insertSheet(MARKET_SHEET); sh.hideSheet(); }
+  sh.clearContents();
+  const chunk = 45000, parts = [];
+  for (let i = 0; i < json.length; i += chunk) parts.push([json.slice(i, i + chunk)]);
+  if (parts.length) sh.getRange(1, 1, parts.length, 1).setValues(parts);
+  return json.length;
+}
+
+function marketLoad_() {
+  try {
+    const hit = CacheService.getScriptCache().get(MARKET_CACHE_KEY);
+    if (hit) return JSON.parse(hit);
+  } catch (e) { }
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sh = ss.getSheetByName(MARKET_SHEET);
+  if (!sh) return null;
+  const last = sh.getLastRow();
+  if (last < 1) return null;
+  const vals = sh.getRange(1, 1, last, 1).getValues().map(function (r) { return r[0]; }).join('');
+  try { return JSON.parse(vals); } catch (e) { return null; }
+}
+
+/* ── 4. 3채널 병합 ──────────────────────────────────────── */
+
+function marketCafe24Channel_(cafe, today) {
+  if (!cafe || !cafe.ok) {
+    return { key: 'cafe24', label: '자사몰', ok: false, reason: cafe ? '동기화 자료 없음' : '동기화 전', today: marketWin_(), d7: marketWin_(), daily: [], status: [], soldout: [], low: [] };
+  }
+  const daily = (cafe.daily || []).map(function (r) {
+    return { d: r.d, orders: marketNum_(r.orders), revenue: marketNum_(r.ordered), paid: marketNum_(r.paid) };
+  });
+  const w = marketWindows_(daily, today);
+  const st = cafe.stock || {};
+  return {
+    key: 'cafe24', label: '자사몰', ok: true,
+    today: w.today, d7: w.d7, daily: daily,
+    syncedAtKst: cafe.syncedAtKst || '',
+    status: (cafe.logistics || []).map(function (l) { return { code: l.code, label: l.label, count: marketNum_(l.count) }; }),
+    products: (cafe.products || []).slice(0, 15).map(function (p) { return { name: p.name, option: p.option, qty: p.qty, revenue: p.revenue }; }),
+    soldout: (st.soldout || []).slice(0, 20), low: (st.low || []).slice(0, 20),
+    unmanaged: (st.unmanaged || []).length
+  };
+}
+
+function marketMerge_(cafe, market) {
+  const today = market ? market.today : marketYmd_(new Date());
+  const chans = [marketCafe24Channel_(cafe, today)];
+  if (market && market.channels) {
+    ['coupang', 'naver'].forEach(function (k) {
+      if (market.channels[k]) chans.push(market.channels[k]);
+    });
+  }
+  const combined = { today: marketWin_(), d7: marketWin_() };
+  chans.forEach(function (c) {
+    ['today', 'd7'].forEach(function (w) {
+      if (!c[w]) return;
+      combined[w].orders += marketNum_(c[w].orders);
+      combined[w].revenue += marketNum_(c[w].revenue);
+      combined[w].qty += marketNum_(c[w].qty);
+    });
+  });
+  return {
+    ok: true,
+    today: today,
+    basis: '매출 = 자사몰 주문금액 / 쿠팡·스마트스토어 결제금액 (취소·반품 제외)',
+    cafe24SyncedAtKst: (cafe && cafe.syncedAtKst) || '',
+    marketSyncedAtKst: (market && market.syncedAtKst) || '',
+    channels: chans,
+    combined: combined,
+    errors: (market && market.errors) || [],
+    cafe24: cafe || null
+  };
+}
+
+/* ── 5. doPost 액션 ─────────────────────────────────────── */
+
+// 조회: 로그인한 모든 계정(owner/taewon/manager)
+function readChannelsRealtime(token) {
+  if (typeof cafe24User_ === 'function') cafe24User_(token); else if (!token) throw Error('로그인이 필요합니다.');
+  return marketMerge_((typeof cafe24Load_ === 'function') ? cafe24Load_() : null, marketLoad_());
+}
+
+// 동기화: 오너 전용 — 카페24 + 쿠팡 + 스마트스토어를 함께 갱신
+function syncChannelsNow(token) {
+  if (typeof cafe24Owner_ === 'function') cafe24Owner_(token); else if (!token) throw Error('로그인이 필요합니다.');
+  const errors = [];
+  try { cafe24SyncJob(); } catch (e) { errors.push('카페24: ' + e.message); }
+  try { marketSyncJob(); } catch (e) { errors.push('마켓: ' + e.message); }
+  const out = readChannelsRealtime(token);
+  out.syncErrors = errors;
+  return out;
+}
+
+// 최초 1회 설정: 중계 서버 주소·토큰 저장 + 5분 트리거 등록 + 첫 동기화 (오너 전용)
+function marketSetup(token, proxyUrl, proxyToken) {
+  if (typeof cafe24Owner_ === 'function') cafe24Owner_(token); else if (!token) throw Error('로그인이 필요합니다.');
+  const p = marketProps_();
+  if (proxyUrl) p.setProperty('PROXY_URL', String(proxyUrl).replace(/\/+$/, ''));
+  if (proxyToken) p.setProperty('PROXY_AUTH_TOKEN', String(proxyToken).trim());
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'marketSyncJob') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('marketSyncJob').timeBased().everyMinutes(5).create();
+  let snap = null, err = null;
+  try { snap = marketSyncJob(); } catch (e) { err = e.message; }
+  return {
+    ok: !err,
+    proxyUrl: p.getProperty('PROXY_URL') || '',
+    hasToken: !!p.getProperty('PROXY_AUTH_TOKEN'),
+    triggers: ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'marketSyncJob'; }).length,
+    syncedAtKst: snap ? snap.syncedAtKst : '',
+    today: snap ? snap.today : '',
+    channels: snap ? Object.keys(snap.channels).map(function (k) { return k + (snap.channels[k].ok ? ':OK' : ':ERR'); }) : [],
+    errors: (snap && snap.errors) || [],
+    error: err
+  };
+}
