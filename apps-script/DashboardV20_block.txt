@@ -1,7 +1,11 @@
-/* ── MOYRE Dashboard v20 add-on ─────────────────────────────────────────────
+/* ── MOYRE Dashboard v24 add-on ─────────────────────────────────────────────
  *  1) SKU 원가를 내용물/부자재로 분리(총 원가는 기존 계산에 그대로 사용)
  *  2) 주간(월~일) 자동 연동 원장 패널: 채널별 실결제·수수료·정산·광고비
  *  3) 채널별 판매수수료율 / 품절 알림 기준 편집
+ *  4) 매출·광고 실적 탭: 주차 그룹(요약+펼침) · 월/채널 필터 · 구간 합계 카드
+ *     · 채널 확장(자사몰 일반·태원빠 공구·스마트스토어·쿠팡·기타)
+ *     · 광고비 인라인 수정(콤마) · ROAS·광고비율·추정 공헌이익 즉시 재계산
+ *  5) 월별 목표 달성률: 고정 월 목표 100,000,000원(수정 불가) 기준
  *  기존 코드는 건드리지 않고 필요한 함수만 덮어쓴다.
  * ------------------------------------------------------------------------- */
 (function () {
@@ -43,7 +47,7 @@
   function numOf(v) { var n = Number(digits(v)); return isFinite(n) ? n : 0; }
 
   var MONEY_IDS = ['monthlyGoal', 'newSkuPrice', 'newSkuCostMaterial', 'newSkuCostPackage', 'revenue', 'adSpend', 'simPrice', 'simAd', 'simShip', 'orders', 'newSkuStock', 'newSkuMin', 'stockThreshold', 'simUnits', 'moveQty', 'cost_']; 
-  var MONEY_SELECTORS = ['#costFields input', '#roadmapTable input[type="number"]', '#skuTable input[type="number"]', '#weekAutoTable input[type="number"]'];
+  var MONEY_SELECTORS = ['#costFields input', '#roadmapTable input[type="number"]', '#skuTable input[type="number"]', '#weekAutoTable input[type="number"]', '#salesGroups .saleAd'];
 
   function isMoney(el) {
     if (!el || !el.tagName || el.tagName !== 'INPUT') return false;
@@ -460,12 +464,11 @@
     out.sort();
     return out;
   }
+  // 목표는 화면에서 바꿀 수 없는 고정값(100,000,000원)이다.
+  var GOAL_FIXED = 100000000;
+  function goalFixed() { return GOAL_FIXED; }
   function goalOf(ym) {
-    var hit = null;
-    (state.roadmap || []).forEach(function (r) { if (!hit && r && goalYm(r[0]) === ym) hit = r; });
-    var v = hit ? Number(hit[1]) : 0;
-    if (isFinite(v) && v > 0) return { goal: v, fromRoadmap: true };
-    return { goal: Number(state.settings && state.settings.monthlyGoal) || 0, fromRoadmap: false };
+    return { goal: goalFixed(), fromRoadmap: false, fixed: true, ym: ym };
   }
   function goalRev(ym) {
     return (state.records || []).filter(function (r) { return recMonth(r) === ym; })
@@ -480,8 +483,9 @@
     p.id = 'goalPanel';
     p.style.marginBottom = '14px';
     p.innerHTML = '<div class="row" style="justify-content:space-between;align-items:flex-end;gap:10px">'
-      + '<div><h3 style="margin:0">월별 목표 달성률</h3><div class="miniNote">그 달 누적 실적(자동 연동 주차 포함) ÷ 그 달 목표 매출</div></div>'
-      + '<label class="field" style="max-width:180px">기준 월<select id="goalMonthSel" onchange="goalMonthSet(this.value)"></select></label></div>'
+      + '<div><h3 style="margin:0">월별 목표 달성률</h3><div class="miniNote">그 달 누적 실적(자동 연동 주차 포함) ÷ 고정 월 목표 매출</div></div>'
+      + '<span class="tag" style="font-size:11px;padding:7px 10px">고정 월 목표 ' + won(GOAL_FIXED) + ' · 수정 불가</span>'
+      + '<label class="field" style="max-width:180px">기준 월<select id="goalMonthSel" onchange="goalMonthSet(this.value)"></select></label></div></div>'
       + '<div id="goalBody"></div>';
     sec.insertBefore(p, sec.firstChild);
   }
@@ -521,7 +525,7 @@
       + '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="miniNote">0원</span><span class="miniNote">' + (goal > 0 ? won(goal) : '목표 미설정') + '</span></div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px">'
       + goalCard('현재 누적 매출', won(rev), '', ym + ' 실적 합계')
-      + goalCard('목표 매출', goal > 0 ? won(goal) : '미설정', '', g.fromRoadmap ? '로드맵 ' + ym + ' 목표' : '설정 · 월 매출목표')
+      + goalCard('목표 매출', goal > 0 ? won(goal) : '미설정', '', '고정 목표 · 수정 불가')
       + goalCard(left > 0 ? '목표까지 남은 금액' : '목표 초과 달성', goal > 0 ? (left > 0 ? won(left) : '+' + won(-left)) : '—', left > 0 ? '' : '#0b986c', goal > 0 ? '달성률 ' + rate.toFixed(1) + '%' : '')
       + '</div>';
   }
@@ -656,6 +660,317 @@
 
   renderFinance = function () { renderFinanceV20(); };
 
+  /* ── 매출·광고 실적 탭 v24 ─────────────────────────────────
+   *  ① 주차별 그룹(요약 행 + 펼침): 총 매출·광고비·광고비율·ROAS·추정 공헌이익
+   *  ② 월 / 채널 필터 + 선택 구간 합계 카드
+   *  ③ 채널 확장: 자사몰(일반) · 태원빠 공구 · 네이버(스마트스토어) · 쿠팡 · 기타채널
+   *     (기존 '네이버' · '쿠팡' · '기타' 레코드는 그대로 읽히고 같은 채널로 묶인다)
+   *  ④ 광고비 인라인 수정(1,000,000 콤마) → persist 저장, 5분 자동 갱신에도 보존
+   *  ⑤ 쿠팡 엑셀 업로드 마법사는 접기/펼치기로 정리
+   * ------------------------------------------------------------ */
+  var SALE_CHANNELS = [
+    { v: '자사몰 일반', label: '자사몰(일반)' },
+    { v: '태원빠 공구', label: '태원빠 공구' },
+    { v: '스마트스토어', label: '네이버(스마트스토어)' },
+    { v: '쿠팡', label: '쿠팡' },
+    { v: '기타', label: '기타채널' }
+  ];
+  var CHAN_KEY = {
+    '자사몰': '자사몰 일반', '자사몰 일반': '자사몰 일반', '자사몰(일반)': '자사몰 일반',
+    '태원빠 공구': '태원빠 공구', '공구': '태원빠 공구',
+    '네이버': '스마트스토어', '스마트스토어': '스마트스토어', '네이버(스마트스토어)': '스마트스토어',
+    '쿠팡': '쿠팡', '기타': '기타', '기타채널': '기타'
+  };
+  function chanKey(c) { var s = String(c == null ? '' : c).trim(); return CHAN_KEY[s] || s || '기타'; }
+  function chanLabel(c) {
+    var k = chanKey(c);
+    for (var i = 0; i < SALE_CHANNELS.length; i++) if (SALE_CHANNELS[i].v === k) return SALE_CHANNELS[i].label;
+    return k;
+  }
+
+  var saleMonth = 'all', saleChannel = '전체', saleOpen = {}, saleGroupCache = [];
+
+  function ymText(ym) { return ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월'; }
+  function saleMonths() {
+    var set = {};
+    (state.records || []).forEach(function (r) { var m = recMonth(r); if (m) set[m] = 1; });
+    return Object.keys(set).sort().reverse();
+  }
+  function saleMonday(r) {
+    if (r && r.weekStart) return r.weekStart;
+    var t = aggParse(r && r.date) || aggDateOf(r);
+    if (!t) return '';
+    var d = new Date(Date.UTC(t.y, t.m - 1, t.d));
+    var of = (d.getUTCDay() + 6) % 7;
+    d = new Date(d.getTime() - of * 86400000);
+    return d.getUTCFullYear() + '-' + finPad(d.getUTCMonth() + 1) + '-' + finPad(d.getUTCDate());
+  }
+  function salePlus6(ws) {
+    if (!ws) return '';
+    var d = new Date(Date.UTC(+ws.slice(0, 4), +ws.slice(5, 7) - 1, +ws.slice(8, 10) + 6));
+    return d.getUTCFullYear() + '-' + finPad(d.getUTCMonth() + 1) + '-' + finPad(d.getUTCDate());
+  }
+  function saleRows(recs) {
+    var o = { rev: 0, ads: 0, co: 0, ord: 0, cnt: recs.length };
+    recs.forEach(function (r) {
+      o.rev += Number(r.revenue) || 0;
+      o.ads += Number(r.adSpend) || 0;
+      o.ord += Number(r.orders) || 0;
+      o.co += aggCo(r);
+    });
+    return o;
+  }
+  function saleGroups(recs) {
+    var map = {}, list = [];
+    recs.forEach(function (r) {
+      var lab = String(r.period || '').trim();
+      var ws = saleMonday(r);
+      var key = (r.weekStart ? 'W|' + r.weekStart : 'M|' + ws) + '|' + lab;
+      var g = map[key];
+      if (!g) {
+        g = map[key] = { key: key, label: lab || (ws ? labelOfWeek(ws) : '기간 미확인'), ws: ws, weekEnd: r.weekEnd || '', recs: [], auto: false };
+        list.push(g);
+      }
+      g.recs.push(r);
+      if (r.autoSync) g.auto = true;
+      if (!g.weekEnd && r.weekEnd) g.weekEnd = r.weekEnd;
+    });
+    list.forEach(function (g) { g.sum = saleRows(g.recs); g.sort = g.ws || '0000-00-00'; });
+    list.sort(function (a, b) { return a.sort < b.sort ? 1 : a.sort > b.sort ? -1 : 0; });
+    return list;
+  }
+  function saleFiltered() {
+    var recs = (state.records || []).filter(function (r) { return r && r.id != null; });
+    if (saleMonth && saleMonth !== 'all') recs = recs.filter(function (r) { return recMonth(r) === saleMonth; });
+    if (saleChannel && saleChannel !== '전체') recs = recs.filter(function (r) { return chanKey(r.channel) === saleChannel; });
+    return recs;
+  }
+  function saleRoas(rev, ads) { return ads > 0 ? (rev / ads).toFixed(2) + '배' : '—'; }
+  function saleAdRate(rev, ads) { return rev > 0 ? (ads / rev * 100).toFixed(1) + '%' : '—'; }
+
+  function saleCockpitHtml() {
+    return '<div class="section-title"><h2>주차별 실적 · 광고비 수정</h2>'
+      + '<span>주차 행을 누르면 채널별 상세가 펼쳐집니다 · 광고비는 표에서 바로 고쳐 저장합니다</span></div>'
+      + '<div class="panel" id="salesCockpit">'
+      + ' <div class="row" style="justify-content:space-between;align-items:flex-end;gap:10px">'
+      + '  <div><h3 style="margin:0">구간 선택</h3><div class="miniNote" style="margin-top:6px">월·채널을 고르면 아래 표와 합계 카드가 그 구간만 계산합니다.</div></div>'
+      + '  <div class="row" style="gap:8px;align-items:flex-end">'
+      + '   <label class="field" style="min-width:150px">월<select id="saleMonth" onchange="salesSetMonth(this.value)"></select></label>'
+      + '   <label class="field" style="min-width:200px">채널<select id="saleChannel" onchange="salesSetChannel(this.value)"></select></label>'
+      + '   <button class="btn" onclick="salesExpandAll(true)">모두 펼치기</button>'
+      + '   <button class="btn" onclick="salesExpandAll(false)">모두 접기</button>'
+      + '  </div>'
+      + ' </div>'
+      + ' <div class="grid salesCards" id="salesCards"></div>'
+      + ' <div id="salesGroups" style="overflow:auto;margin-top:6px"></div>'
+      + ' <div class="row" style="gap:10px;margin-top:8px"><span class="miniNote" id="salesSaved"></span></div>'
+      + ' <p class="chartcaption">매출·광고비는 원장에 그대로 저장됩니다. 광고비 칸을 고치면 즉시 저장되고 5분 자동 동기화에도 덮어쓰이지 않습니다. '
+      + '추정 공헌이익 = 매출 − 제품원가(추정) − 배송비(추정) − 채널 수수료 − 광고비.</p>'
+      + '</div>';
+  }
+
+  function saleCss() {
+    if (document.getElementById('salesV24Css')) return;
+    var st = document.createElement('style');
+    st.id = 'salesV24Css';
+    st.textContent = [
+      '#salesCockpit .salesCards{grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 6px}',
+      '#salesCockpit .salesCards .metric{box-shadow:none;border:1px solid var(--line)}',
+      '#salesCockpit .salesCards .value{font-size:30px}',
+      '#salesCockpit table.salesTable{min-width:860px}',
+      '#salesCockpit tr.saleGroupRow{background:#f7f9fc;cursor:pointer}',
+      '#salesCockpit tr.saleGroupRow:hover{background:#eef2fb}',
+      '#salesCockpit tr.saleGroupRow td{border-bottom:1px solid var(--line)}',
+      '#salesCockpit tr.saleRow td:first-child{padding-left:28px}',
+      '#salesCockpit tr.saleRow input.saleAd{width:122px;text-align:right;border:1px solid #dfe5ed;border-radius:8px;padding:7px 9px}',
+      '#salesCockpit tr.saleTotal{background:#f2f5fb;font-weight:800}',
+      '#salesCockpit tr.saleTotal td{border-top:1px solid var(--line)}',
+      '.saleArrow{display:inline-block;width:14px;color:var(--accent);font-weight:800}',
+      'details.acc{background:#fff;border:1px solid #edf0f5;border-radius:16px;padding:14px 21px;box-shadow:0 3px 18px #1b2c4710;margin:26px 0 14px}',
+      'details.acc>summary{cursor:pointer;font-weight:800;font-size:14px;list-style:none}',
+      'details.acc>summary::-webkit-details-marker{display:none}',
+      'details.acc>summary::before{content:"▸ ";color:var(--accent)}',
+      'details.acc[open]>summary::before{content:"▾ "}',
+      'details.acc>.panel{border:0;box-shadow:none;padding:14px 0 0;background:transparent}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function mountSalesTab() {
+    var sec = document.getElementById('data');
+    if (!sec) return;
+    if (sec.getAttribute('data-v24') === '1') return;
+    sec.setAttribute('data-v24', '1');
+    try { saleCss(); } catch (e) { }
+
+    // ① 주차별 실적 카드·표를 탭 맨 위로
+    if (!document.getElementById('salesCockpitWrap')) {
+      var wrap = document.createElement('div');
+      wrap.id = 'salesCockpitWrap';
+      wrap.innerHTML = saleCockpitHtml();
+      sec.insertBefore(wrap, sec.firstChild);
+    }
+
+    // ② 쿠팡 엑셀 마법사 → 접기/펼치기(details), 탭 맨 아래로
+    var wiz = sec.querySelector('#importWizard');
+    if (wiz && !document.getElementById('importWizardAcc')) {
+      var title = wiz.previousElementSibling;
+      var det = document.createElement('details');
+      det.id = 'importWizardAcc';
+      det.className = 'acc';
+      det.innerHTML = '<summary>쿠팡·스마트스토어 엑셀 업로드 마법사 <span class="miniNote">파일 선택 → 열 연결 → 미리보기 → 저장 (누르면 펼쳐집니다)</span></summary>';
+      wiz.parentNode.insertBefore(det, wiz);
+      det.appendChild(wiz);
+      if (title && title.classList && title.classList.contains('section-title') && /엑셀/.test(title.textContent)) title.parentNode.removeChild(title);
+      sec.appendChild(det);
+    }
+
+    // ③ 예전 '입력된 데이터' 표는 주차 표로 대체
+    var oldBody = document.getElementById('recordsTable');
+    if (oldBody) {
+      var oldPanel = oldBody.parentNode ? oldBody.parentNode.closest('.panel') : null;
+      var oldTitle = oldPanel && oldPanel.previousElementSibling;
+      if (oldPanel && oldPanel.parentNode) oldPanel.parentNode.removeChild(oldPanel);
+      if (oldTitle && oldTitle.classList && oldTitle.classList.contains('section-title')) oldTitle.parentNode.removeChild(oldTitle);
+    }
+
+    // ④ 채널 선택 옵션 확장 (자사몰 일반 · 태원빠 공구 · 스마트스토어 · 쿠팡 · 기타)
+    var sel = document.getElementById('channel');
+    if (sel) sel.innerHTML = SALE_CHANNELS.map(function (c) { return '<option value="' + c.v + '">' + c.label + '</option>'; }).join('');
+    var raw = document.getElementById('rawChannel');
+    if (raw) raw.innerHTML = SALE_CHANNELS.map(function (c) { return '<option>' + c.v + '</option>'; }).join('');
+  }
+
+  function saleFillSelects() {
+    var ms = saleMonths();
+    var msel = document.getElementById('saleMonth');
+    if (msel && document.activeElement !== msel) {
+      var mopt = '<option value="all">전체 기간</option>' + ms.map(function (m) { return '<option value="' + m + '">' + ymText(m) + '</option>'; }).join('');
+      if (msel.getAttribute('data-opt') !== mopt) { msel.innerHTML = mopt; msel.setAttribute('data-opt', mopt); }
+      msel.value = (saleMonth === 'all' || ms.indexOf(saleMonth) >= 0) ? saleMonth : 'all';
+    }
+    var csel = document.getElementById('saleChannel');
+    if (csel && document.activeElement !== csel) {
+      var copt = '<option value="전체">전체 채널</option>' + SALE_CHANNELS.map(function (c) { return '<option value="' + c.v + '">' + c.label + '</option>'; }).join('');
+      if (csel.getAttribute('data-opt') !== copt) { csel.innerHTML = copt; csel.setAttribute('data-opt', copt); }
+      csel.value = saleChannel;
+    }
+  }
+
+  function renderSales(force) {
+    var wrap = document.getElementById('salesCockpitWrap');
+    if (!wrap) { mountSalesTab(); wrap = document.getElementById('salesCockpitWrap'); }
+    if (!wrap) return;
+    var ae = document.activeElement;
+    if (!force && ae && ae.tagName === 'INPUT' && ae.closest && ae.closest('#salesCockpit')) return; // 입력 중에는 다시 그리지 않는다
+
+    saleFillSelects();
+    var recs = saleFiltered();
+    var groups = saleGroups(recs);
+    saleGroupCache = groups;
+    var all = saleRows(recs);
+
+    var cards = document.getElementById('salesCards');
+    if (cards) {
+      cards.innerHTML = '<div class="metric"><div class="label">매출 합계</div><div class="value">' + won(all.rev) + '</div>'
+        + '<div class="sub">' + groups.length + '개 주차 · 실적 ' + all.cnt + '건</div></div>'
+        + '<div class="metric"><div class="label">광고비 합계</div><div class="value">' + won(all.ads) + '</div>'
+        + '<div class="sub">매출 대비 광고비 ' + saleAdRate(all.rev, all.ads) + '</div></div>'
+        + '<div class="metric"><div class="label">ROAS</div><div class="value">' + saleRoas(all.rev, all.ads) + '</div>'
+        + '<div class="sub">매출 ÷ 광고비</div></div>'
+        + '<div class="metric"><div class="label">추정 공헌이익</div><div class="value green">' + won(all.co) + '</div>'
+        + '<div class="sub">공헌이익률 ' + (all.rev ? (all.co / all.rev * 100).toFixed(1) + '%' : '—') + '</div></div>';
+    }
+
+    var box = document.getElementById('salesGroups');
+    if (!box) return;
+    if (!groups.length) {
+      box.innerHTML = '<p class="muted" style="padding:18px 2px">선택한 구간에 실적이 없습니다. 위에서 월·채널을 바꾸거나 아래 [새 실적 등록]으로 추가하세요.</p>';
+      return;
+    }
+    var html = '<table class="tb salesTable" style="width:100%"><thead><tr>'
+      + '<th>주차 / 채널</th><th>매출</th><th>주문</th><th>광고비</th><th>광고비율</th><th>ROAS</th><th>추정 공헌이익</th><th></th>'
+      + '</tr></thead><tbody>';
+    groups.forEach(function (g, gi) {
+      if (saleOpen[g.key] == null) saleOpen[g.key] = gi === 0;
+      var open = !!saleOpen[g.key];
+      var range = g.auto && g.ws ? g.ws.slice(5) + '~' + (g.weekEnd || salePlus6(g.ws)).slice(5) : (g.recs[0].date ? '기준 ' + String(g.recs[0].date).slice(5) : '');
+      html += '<tr class="saleGroupRow" onclick="salesToggle(' + gi + ')">'
+        + '<td><span class="saleArrow">' + (open ? '▾' : '▸') + '</span><b>' + esc(g.label) + '</b>'
+        + ' <span class="miniNote">' + esc(range) + ' · ' + g.recs.length + '채널' + (g.auto ? ' · 자동연동' : '') + '</span></td>'
+        + '<td><b>' + won(g.sum.rev) + '</b></td>'
+        + '<td>' + (g.sum.ord ? g.sum.ord + '건' : '—') + '</td>'
+        + '<td><b>' + won(g.sum.ads) + '</b></td>'
+        + '<td>' + saleAdRate(g.sum.rev, g.sum.ads) + '</td>'
+        + '<td><b>' + saleRoas(g.sum.rev, g.sum.ads) + '</b></td>'
+        + '<td class="' + (g.sum.co >= 0 ? 'profitgood' : 'profitbad') + '"><b>' + won(g.sum.co) + '</b></td>'
+        + '<td class="right muted">' + (open ? '접기' : '펼치기') + '</td></tr>';
+      g.recs.slice().sort(function (a, b) { return (Number(b.revenue) || 0) - (Number(a.revenue) || 0); }).forEach(function (r) {
+        var rev = Number(r.revenue) || 0, ads = Number(r.adSpend) || 0, co = aggCo(r);
+        html += '<tr class="saleRow"' + (open ? '' : ' style="display:none"') + '>'
+          + '<td>' + esc(chanLabel(r.channel)) + (chanKey(r.channel) !== String(r.channel).trim() ? ' <span class="tag">' + esc(r.channel) + '</span>' : '')
+          + (r.autoSync ? ' <span class="pill">자동</span>' : '') + '</td>'
+          + '<td>' + won(rev) + '</td>'
+          + '<td>' + (r.orders == null || r.orders === '' ? '—' : (Number(r.orders) || 0) + '건') + '</td>'
+          + '<td><input class="mini saleAd" data-id="' + esc(String(r.id)) + '" type="number" min="0" step="1000" value="' + ads + '" placeholder="0" onchange="salesSetAd(this)" aria-label="광고비"></td>'
+          + '<td>' + saleAdRate(rev, ads) + '</td>'
+          + '<td>' + saleRoas(rev, ads) + '</td>'
+          + '<td class="' + (co >= 0 ? 'profitgood' : 'profitbad') + '">' + won(co) + '</td>'
+          + '<td class="right">' + (r.autoSync
+            ? '<span class="miniNote">자동 갱신</span>'
+            : '<button class="btn xs danger" onclick="salesDelete(\'' + esc(String(r.id)) + '\')">삭제</button>') + '</td></tr>';
+      });
+    });
+    html += '<tr class="saleTotal"><td>합계 (' + esc(saleMonth === 'all' ? '전체 기간' : ymText(saleMonth)) + ' · ' + esc(saleChannel) + ')</td>'
+      + '<td>' + won(all.rev) + '</td><td>' + (all.ord ? all.ord + '건' : '—') + '</td>'
+      + '<td>' + won(all.ads) + '</td><td>' + saleAdRate(all.rev, all.ads) + '</td><td>' + saleRoas(all.rev, all.ads) + '</td>'
+      + '<td>' + won(all.co) + '</td><td></td></tr>';
+    html += '</tbody></table>';
+    box.innerHTML = html;
+    try { dressAll(wrap); } catch (e) { }
+  }
+
+  window.salesSetMonth = function (v) { saleMonth = v || 'all'; renderSales(); };
+  window.salesSetChannel = function (v) { saleChannel = v || '전체'; renderSales(); };
+  window.salesToggle = function (i) {
+    var g = saleGroupCache[i];
+    if (!g) return;
+    saleOpen[g.key] = !saleOpen[g.key];
+    renderSales();
+  };
+  window.salesExpandAll = function (open) {
+    saleGroupCache.forEach(function (g) { saleOpen[g.key] = !!open; });
+    renderSales();
+  };
+  window.salesSetAd = function (el) {
+    if (!el) return;
+    var id = el.getAttribute('data-id');
+    var v = numOf(el.value);
+    if (!isFinite(v) || v < 0) { alert('광고비는 0 이상의 숫자로 입력하세요.'); renderSales(); return; }
+    var rec = (state.records || []).filter(function (r) { return String(r.id) === String(id); })[0];
+    if (!rec) { renderSales(); return; }
+    rec.adSpend = v;
+    persist();
+    try { el.blur(); } catch (e) { }
+    renderSales(true);
+    try { renderDashboard(); } catch (e) { }
+    try { renderWeekAuto(); } catch (e) { }
+    try { renderFinanceV20(); } catch (e) { }
+    var msg = document.getElementById('salesSaved');
+    if (msg) { msg.textContent = rec.period + ' · ' + chanLabel(rec.channel) + ' 광고비 ' + won(v) + ' 저장 — 5분 자동 갱신에도 유지됩니다.'; setTimeout(function () { msg.textContent = ''; }, 5000); }
+  };
+  window.salesDelete = function (id) {
+    var rec = (state.records || []).filter(function (r) { return String(r.id) === String(id); })[0];
+    if (!rec) return;
+    if (!confirm('「' + rec.period + ' · ' + (rec.channel || '') + '」 실적 행을 원장에서 삭제할까요?')) return;
+    state.records = state.records.filter(function (r) { return String(r.id) !== String(id); });
+    persist();
+    renderSales();
+    try { renderDashboard(); } catch (e) { }
+  };
+
+  renderRecords = function () { try { renderSales(); } catch (e) { console.warn('sales', e); } };
+
   /* ── 상단 안내문·탭 딥링크 ─────────────────────────────── */
   function refreshNotice() {
     var el = document.getElementById('dataNotice');
@@ -682,6 +997,7 @@
     try { renderWeekAuto(); } catch (e) { console.warn('weekAuto', e); }
     try { refreshNotice(); } catch (e) { }
     try { renderPlanningGoal(); } catch (e) { console.warn('goalPanel', e); }
+    try { mountSalesTab(); renderSales(); } catch (e) { console.warn('salesTab', e); }
     try { dressAll(document); } catch (e) { }
   };
 
@@ -689,6 +1005,7 @@
   function boot() {
     try { splitCostField(); } catch (e) { }
     try { mountPanel(); renderWeekAuto(); } catch (e) { }
+    try { mountSalesTab(); renderSales(); } catch (e) { console.warn('salesTab', e); }
     try { dressAll(document); } catch (e) { }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
