@@ -14,7 +14,8 @@
   window.__moyreV20 = true;
 
   /* ── 채널 수수료 ───────────────────────────────────────── */
-  var FEE_DEFAULT = { '자사몰 일반': 3.0, '태원빠 공구': 3.0, '쿠팡': 10.8, '스마트스토어': 5.5, '네이버': 5.5, '기타': 0 };
+  var FEE_DEFAULT = { '자사몰 일반': 3.03, '태원빠 공구': 3.03, '쿠팡': 9.8, '스마트스토어': 2.57, '네이버': 2.57, '기타': 0 };
+  var FEE_VERSION = 'measured-2026-12';
   function fees() {
     var s = (state.settings && state.settings.channelFees) || {};
     var out = {};
@@ -22,6 +23,37 @@
     return out;
   }
   function feeRateOf(channel) { var f = fees(), v = Number(f[channel]); return isFinite(v) ? v : 0; }
+
+  /* ── 실측 수수료율 적용(1회) ───────────────────────────────
+   *  저장된 요율이 구 추정치(3.0 / 5.5 / 10.8)면 실측치(3.03 / 2.57 / 9.8)로 교체하고,
+   *  자동 연동 레코드의 feeRate · feeCost · netSettlement 도 같이 재계산한다.
+   * ------------------------------------------------------------ */
+  var salesInited = false;
+  function migrateFees() {
+    if (!state.settings || !salesInited) return false;   // 클라우드 원장을 받기 전에는 저장하지 않는다(빈 원장 저장 방지)
+    var changed = false;
+    if (state.settings.feeVersion !== FEE_VERSION) {
+      var f = {};
+      Object.keys(FEE_DEFAULT).forEach(function (k) { f[k] = FEE_DEFAULT[k]; });
+      state.settings.channelFees = f;
+      state.settings.feeVersion = FEE_VERSION;
+      changed = true;
+    }
+    var ff = fees();
+    (state.records || []).forEach(function (r) {
+      if (!r || !r.autoSync) return;
+      var rate = Number(ff[r.channel]);
+      if (!isFinite(rate)) rate = feeRateOf(r.channel);
+      var rev = Number(r.revenue) || 0;
+      var fc = Math.round(rev * rate / 100);
+      var net = rev - fc;
+      if (Number(r.feeRate) !== rate) { r.feeRate = rate; changed = true; }
+      if (Number(r.feeCost) !== fc) { r.feeCost = fc; changed = true; }
+      if (Number(r.netSettlement) !== net) { r.netSettlement = net; changed = true; }
+    });
+    if (changed) { try { persist(); } catch (e) { } }
+    return changed;
+  }
 
   // 채널을 모르는 옛 호출(합계·손익 패널)에는 매출 가중 평균 수수료율을 적용해 합계가 채널별 합과 맞도록 한다.
   function blendRate() {
@@ -322,6 +354,7 @@
     f['스마트스토어'] = readFee('fee_naver', f['스마트스토어']);
     f['네이버'] = readFee('fee_legacy', f['네이버']);
     state.settings.channelFees = f;
+    state.settings.feeVersion = FEE_VERSION;
     var t = readFee('stockThreshold', 30);
     state.settings.stockAlertThreshold = t;
     (state.records || []).forEach(function (r) {
@@ -1012,11 +1045,13 @@
   window.addEventListener('message', function (e) {
     if (!e || !e.data || e.data.moyre !== 1) return;
     if (e.data.action === 'tab' && e.data.tab) { try { openTab(String(e.data.tab)); } catch (err) { } }
+    if (e.data.action === 'init') { salesInited = true; try { migrateFees(); render(); } catch (err) { console.warn('feeMigrate', err); } }
   });
 
   /* ── render 후크 ───────────────────────────────────────── */
   var _render = render;
   render = function () {
+    try { migrateFees(); } catch (e) { console.warn('feeMigrate', e); }
     _render();
     try { if (document.getElementById('finance') && document.getElementById('finance').classList.contains('active')) renderFinanceV20(); } catch (e) { }
     try { dressAll(document); } catch (e) { }

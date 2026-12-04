@@ -10,13 +10,15 @@
  */
 
 const WEEKLY_FEE_DEFAULT = {
-  '자사몰 일반': 3.0,
-  '태원빠 공구': 3.0,
-  '쿠팡': 10.8,
-  '스마트스토어': 5.5,
-  '네이버': 5.5,
+  '자사몰 일반': 3.03,
+  '태원빠 공구': 3.03,
+  '쿠팡': 9.8,
+  '스마트스토어': 2.57,
+  '네이버': 2.57,
   '기타': 0
 };
+// 실측 수수료율 반영 버전. 저장된 요율이 구 추정치면 이 값으로 한 번 교체한다.
+const WEEKLY_FEE_VERSION = 'measured-2026-12';
 const WEEKLY_CHANNELS = [
   { key: 'cafe_normal', label: '자사몰 일반' },
   { key: 'gonggu', label: '태원빠 공구' },
@@ -139,9 +141,14 @@ function weeklyMergeRows_(data, cafeDays, market, now) {
   const today = weeklyYmd_(now);
   const weekStart = weeklyMonday_(now);
   const weekEnd = weeklyAddDays_(weekStart, 6);
-  const fees = weeklyFees_(data);
-
   if (!data.settings) data.settings = {};
+  // 구 추정치(3.0 / 5.5 / 10.8)로 저장된 요율을 실측치(3.03 / 2.57 / 9.8)로 한 번 교체
+  if (data.settings.feeVersion !== WEEKLY_FEE_VERSION) {
+    data.settings.channelFees = weeklyFees_({ settings: { channelFees: {} } });
+    data.settings.feeVersion = WEEKLY_FEE_VERSION;
+    changed = true;
+  }
+  const fees = weeklyFees_(data);
   if (!data.settings.channelFees) { data.settings.channelFees = fees; changed = true; }
   if (data.settings.stockAlertThreshold == null) { data.settings.stockAlertThreshold = WEEKLY_STOCK_DEFAULT; changed = true; }
   if (!Array.isArray(data.records)) data.records = [];

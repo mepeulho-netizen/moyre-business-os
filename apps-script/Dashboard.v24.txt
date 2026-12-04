@@ -180,7 +180,8 @@ var MOYRE_AGG_V13=1,AGGLABEL={all:'전체',week:'주별',month:'월별',quarter:
   window.__moyreV20 = true;
 
   /* ── 채널 수수료 ───────────────────────────────────────── */
-  var FEE_DEFAULT = { '자사몰 일반': 3.0, '태원빠 공구': 3.0, '쿠팡': 10.8, '스마트스토어': 5.5, '네이버': 5.5, '기타': 0 };
+  var FEE_DEFAULT = { '자사몰 일반': 3.03, '태원빠 공구': 3.03, '쿠팡': 9.8, '스마트스토어': 2.57, '네이버': 2.57, '기타': 0 };
+  var FEE_VERSION = 'measured-2026-12';
   function fees() {
     var s = (state.settings && state.settings.channelFees) || {};
     var out = {};
@@ -188,6 +189,37 @@ var MOYRE_AGG_V13=1,AGGLABEL={all:'전체',week:'주별',month:'월별',quarter:
     return out;
   }
   function feeRateOf(channel) { var f = fees(), v = Number(f[channel]); return isFinite(v) ? v : 0; }
+
+  /* ── 실측 수수료율 적용(1회) ───────────────────────────────
+   *  저장된 요율이 구 추정치(3.0 / 5.5 / 10.8)면 실측치(3.03 / 2.57 / 9.8)로 교체하고,
+   *  자동 연동 레코드의 feeRate · feeCost · netSettlement 도 같이 재계산한다.
+   * ------------------------------------------------------------ */
+  var salesInited = false;
+  function migrateFees() {
+    if (!state.settings || !salesInited) return false;   // 클라우드 원장을 받기 전에는 저장하지 않는다(빈 원장 저장 방지)
+    var changed = false;
+    if (state.settings.feeVersion !== FEE_VERSION) {
+      var f = {};
+      Object.keys(FEE_DEFAULT).forEach(function (k) { f[k] = FEE_DEFAULT[k]; });
+      state.settings.channelFees = f;
+      state.settings.feeVersion = FEE_VERSION;
+      changed = true;
+    }
+    var ff = fees();
+    (state.records || []).forEach(function (r) {
+      if (!r || !r.autoSync) return;
+      var rate = Number(ff[r.channel]);
+      if (!isFinite(rate)) rate = feeRateOf(r.channel);
+      var rev = Number(r.revenue) || 0;
+      var fc = Math.round(rev * rate / 100);
+      var net = rev - fc;
+      if (Number(r.feeRate) !== rate) { r.feeRate = rate; changed = true; }
+      if (Number(r.feeCost) !== fc) { r.feeCost = fc; changed = true; }
+      if (Number(r.netSettlement) !== net) { r.netSettlement = net; changed = true; }
+    });
+    if (changed) { try { persist(); } catch (e) { } }
+    return changed;
+  }
 
   // 채널을 모르는 옛 호출(합계·손익 패널)에는 매출 가중 평균 수수료율을 적용해 합계가 채널별 합과 맞도록 한다.
   function blendRate() {
@@ -488,6 +520,7 @@ var MOYRE_AGG_V13=1,AGGLABEL={all:'전체',week:'주별',month:'월별',quarter:
     f['스마트스토어'] = readFee('fee_naver', f['스마트스토어']);
     f['네이버'] = readFee('fee_legacy', f['네이버']);
     state.settings.channelFees = f;
+    state.settings.feeVersion = FEE_VERSION;
     var t = readFee('stockThreshold', 30);
     state.settings.stockAlertThreshold = t;
     (state.records || []).forEach(function (r) {
@@ -510,7 +543,7 @@ var MOYRE_AGG_V13=1,AGGLABEL={all:'전체',week:'주별',month:'월별',quarter:
     var r = (state.records || []).filter(function (x) { return x && x.autoSync && x.weekStart === ws && x.channelKey === key; })[0];
     if (!r) {
       var name = (WEEK_LABELS.filter(function (p) { return p[1] === key; })[0] || ['기타'])[0];
-      r = { id: Number(ws.replace(/-/g, '')) * 10 + WEEK_LABELS.map(function (p) { return p[1]; }).indexOf(key), period: labelOfWeek(ws), date: ws, weekStart: ws, weekEnd: ws, channel: name, channelKey: key, revenue: 0, orders: 0, units: 0, adSpend: 0, feeRate: feeRateOf(name), feeCost: 0, netSettlement: 0, daily: {}, basis: '실결제', autoSync: true, detailCost: false, updatedAt: '' };
+      r = { id: Number(ws.replace(/-/g, '')) * 10 + WEEK_LABELS.map(function (p) { return p[1]; }).indexOf(key), period: labelOfWeek(ws), date: (weekThuDate(ws) ? weekThuDate(ws).y + '-' + finPad(weekThuDate(ws).m) + '-' + finPad(weekThuDate(ws).d) : ws), weekStart: ws, weekEnd: ws, channel: name, channelKey: key, revenue: 0, orders: 0, units: 0, adSpend: 0, feeRate: feeRateOf(name), feeCost: 0, netSettlement: 0, daily: {}, basis: '실결제', autoSync: true, detailCost: false, updatedAt: '' };
       state.records.push(r);
     }
     r.adSpend = v;
@@ -856,6 +889,32 @@ var MOYRE_AGG_V13=1,AGGLABEL={all:'전체',week:'주별',month:'월별',quarter:
 
   var saleMonth = 'all', saleChannel = '전체', saleOpen = {}, saleGroupCache = [];
 
+  /* ── 월 귀속 보정 (경영 대시보드 월별·분기·연도 집계) ────────
+   *  자동 연동 주차는 weekStart(월요일)가 11/30이면 12월 1주차인데,
+   *  date를 그대로 읽으면 11월로 잡혔다. 주차 레코드는 주차 이름이 속한 달
+   *  (목요일 기준)을 쓰게 한다. 기존 레코드도 이 오버라이드로 바로 교정된다.
+   * ------------------------------------------------------------ */
+  function weekThuDate(ws) {
+    if (!ws) return null;
+    var d = new Date(Date.UTC(+ws.slice(0, 4), +ws.slice(5, 7) - 1, +ws.slice(8, 10) + 3));
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+  }
+  var _aggDateOf = aggDateOf;
+  aggDateOf = function (r) {
+    if (r && r.weekStart) { var t = weekThuDate(r.weekStart); if (t) return t; }
+    var lab = String((r && r.period) || '').trim();
+    var m = lab.match(/^(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:(\d{1,2})\s*주차|(\d{1,2})\s*주)/);
+    if (m) {
+      var mo = +m[2];
+      if (mo >= 1 && mo <= 12) {
+        var y = m[1] ? +m[1] : 0;
+        if (!y) { var base = _aggDateOf(r); y = base ? base.y : new Date().getFullYear(); }
+        return { y: y, m: mo, d: 1 };
+      }
+    }
+    return _aggDateOf(r);
+  };
+
   function ymText(ym) { return ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월'; }
   function saleMonths() {
     var set = {};
@@ -1152,11 +1211,13 @@ var MOYRE_AGG_V13=1,AGGLABEL={all:'전체',week:'주별',month:'월별',quarter:
   window.addEventListener('message', function (e) {
     if (!e || !e.data || e.data.moyre !== 1) return;
     if (e.data.action === 'tab' && e.data.tab) { try { openTab(String(e.data.tab)); } catch (err) { } }
+    if (e.data.action === 'init') { salesInited = true; try { migrateFees(); render(); } catch (err) { console.warn('feeMigrate', err); } }
   });
 
   /* ── render 후크 ───────────────────────────────────────── */
   var _render = render;
   render = function () {
+    try { migrateFees(); } catch (e) { console.warn('feeMigrate', e); }
     _render();
     try { if (document.getElementById('finance') && document.getElementById('finance').classList.contains('active')) renderFinanceV20(); } catch (e) { }
     try { dressAll(document); } catch (e) { }
