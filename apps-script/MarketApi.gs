@@ -1,9 +1,17 @@
-/** MOYRE Business OS · 쿠팡 + 스마트스토어 실시간 연동 (MarketApi v1.0)
+/** MOYRE Business OS · 쿠팡 + 스마트스토어 실시간 연동 (MarketApi v1.1)
  *  - 모든 외부 호출은 Lightsail 중계 서버(https://15.165.220.18.sslip.io)를 거친다.
  *    쿠팡 HMAC 서명·네이버 bcrypt 서명은 서버에서만 계산하고, 키는 서버 secrets.enc(암호문)에만 있다.
  *  - PROXY_URL / PROXY_AUTH_TOKEN 은 코드에 하드코딩하지 않고 스크립트 속성에만 둔다.
  *  - 5분 트리거 marketSyncJob · 오너 전용 [지금 동기화] syncChannelsNow
  *  - 읽기 readChannelsRealtime 은 로그인한 모든 계정(owner/taewon/manager) 허용
+ *
+ *  v1.1 (2026-12-06) — "쿠팡이 화면에서 사라지는" 장애 방어
+ *   · 원인: 쿠팡 8일 요약이 48회 업스트림 호출로 40~55초 걸려 중계 서버 앞단(nginx 60초)이 504 를
+ *     돌려주고, marketSyncJob 이 그 채널을 통째로 빼고 스냅샷을 덮어써 쿠팡 카드가 사라졌다.
+ *   · marketGet_ 은 5xx·429·네트워크 오류를 최대 3회 재시도(4xx 는 재시도 없음).
+ *   · 한 채널만 실패하면 그 채널만 이전 정상 스냅샷을 그대로 이어받아(stale 표시) 보여준다.
+ *   · 두 채널이 모두 실패하면 스냅샷을 덮어쓰지 않고 이전 정상 값을 유지한다.
+ *   · 이전 자료도 없으면 빈 채널이라도 넣어 화면에서 조용히 사라지지 않게 한다.
  */
 
 const MARKET_SHEET = '__MOYRE_MARKET';
@@ -27,19 +35,38 @@ function marketProxy_() {
   return { url: url, token: token };
 }
 
-function marketGet_(path) {
+// 중계 서버 GET — 5xx·429·네트워크 예외만 최대 tries 회 재시도한다(401 같은 4xx 는 즉시 실패).
+function marketGet_(path, tries) {
   const cfg = marketProxy_();
-  const res = UrlFetchApp.fetch(cfg.url + path, {
-    method: 'get',
-    headers: { 'X-Proxy-Token': cfg.token, Accept: 'application/json' },
-    muteHttpExceptions: true,
-    followRedirects: true
-  });
-  const code = res.getResponseCode();
-  const text = res.getContentText();
-  let json; try { json = JSON.parse(text); } catch (e) { json = null; }
-  if (code >= 300 || !json) throw Error('중계 서버 오류(' + code + ') ' + path + ': ' + text.slice(0, 200));
-  return json;
+  const max = Math.max(1, Number(tries) || 3);
+  let lastErr = null;
+  for (let i = 0; i < max; i++) {
+    let retryable = true;
+    try {
+      const res = UrlFetchApp.fetch(cfg.url + path, {
+        method: 'get',
+        headers: { 'X-Proxy-Token': cfg.token, Accept: 'application/json' },
+        muteHttpExceptions: true,
+        followRedirects: true
+      });
+      const code = res.getResponseCode();
+      const text = res.getContentText();
+      let json; try { json = JSON.parse(text); } catch (e) { json = null; }
+      if (code === 429 || code >= 500) {
+        lastErr = Error('중계 서버 오류(' + code + ') ' + path + ': 일시 장애');
+      } else if (code >= 300 || !json) {
+        lastErr = Error('중계 서버 오류(' + code + ') ' + path + ': ' + text.slice(0, 200));
+        retryable = false;
+      } else {
+        return json;
+      }
+    } catch (e) {
+      lastErr = e;   // UrlFetchApp 타임아웃·DNS 등 → 재시도
+    }
+    if (!retryable || i === max - 1) break;
+    Utilities.sleep(3000 * (i + 1));
+  }
+  throw lastErr || Error('중계 서버 호출 실패: ' + path);
 }
 
 function marketYmd_(d) { return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd'); }
@@ -48,7 +75,32 @@ function marketNum_(v) {
   const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
   return isNaN(n) ? 0 : n;
 }
+function marketKst_(d) { return Utilities.formatDate(d || new Date(), 'Asia/Seoul', 'MM-dd HH:mm'); }
 function marketWin_() { return { orders: 0, revenue: 0, qty: 0 }; }
+
+/* 채널 하나가 이번 수집에 실패했을 때 쓸 채널 객체.
+ *  - 이전 정상 자료가 있으면 그 daily 를 그대로 이어받아 오늘/어제/7일 창만 다시 계산한다(stale=true).
+ *  - 이전 자료도 없으면 빈 채널을 만들어 넣는다 — 그래야 화면에서 카드가 사라지지 않고 '지연'으로 보인다.
+ */
+function marketCarryChannel_(prev, key, label, msg, today) {
+  const old = prev && prev.channels && prev.channels[key];
+  if (old && (old.daily || []).length) {
+    const w = marketWindows_(old.daily || [], today);
+    return Object.assign({}, old, {
+      ok: false, stale: true, degraded: true, staleReason: String(msg || ''),
+      staleFrom: old.syncedAtKst || (prev && prev.syncedAtKst) || '',
+      today: w.today, yday: w.yday, d7: w.d7,
+      errors: (old.errors || []).concat([String(msg || '')])
+    });
+  }
+  return {
+    key: key, label: label, ok: false, stale: true, degraded: true,
+    staleReason: String(msg || ''), syncedAtKst: '',
+    today: marketWin_(), yday: marketWin_(), d7: marketWin_(),
+    daily: [], prodDays: {}, status: [], products: [], soldout: [], low: [],
+    errors: [String(msg || '')]
+  };
+}
 function marketAdd_(w, r) { w.orders += marketNum_(r.orders); w.revenue += marketNum_(r.revenue); w.qty += marketNum_(r.qty); }
 
 // 일별 배열 → 오늘 / 어제 / 최근 7일(어제까지, 카페24 탭과 같은 창)
@@ -151,6 +203,7 @@ function marketFetchCoupang_(days) {
   }
   return {
     key: 'coupang', label: '쿠팡', ok: orders.ok !== false,
+    syncedAtKst: marketKst_(new Date()),
     daily: daily, status: status, products: products,
     prodDays: marketProdBatches_(prodDayMap),
     soldout: soldout, low: low,
@@ -204,6 +257,7 @@ function marketFetchNaver_(days) {
   }
   return {
     key: 'naver', label: '스마트스토어', ok: orders.ok !== false,
+    syncedAtKst: marketKst_(new Date()),
     daily: daily, status: status, products: products,
     prodDays: marketProdBatches_(prodDayMap),
     soldout: soldout, low: low,
@@ -215,26 +269,53 @@ function marketFetchNaver_(days) {
 
 function marketSyncJob() {
   const days = 8;                       // 오늘 + 어제까지 7일
-  const errors = [], channels = {};
-  try { channels.coupang = marketFetchCoupang_(days); } catch (e) { errors.push('쿠팡: ' + e.message); }
-  try { channels.naver = marketFetchNaver_(days); } catch (e) { errors.push('스마트스토어: ' + e.message); }
   const now = new Date();
   const today = marketYmd_(now);
+  const prev = marketLoad_();           // 직전 정상 스냅샷 — 한 채널이 실패해도 이걸로 메운다
+  const errors = [], channels = {}, carried = [];
+
+  try {
+    channels.coupang = marketFetchCoupang_(days);
+  } catch (e) {
+    errors.push('쿠팡: ' + e.message);
+    channels.coupang = marketCarryChannel_(prev, 'coupang', '쿠팡', e.message, today);
+    carried.push('쿠팡');
+  }
+  try {
+    channels.naver = marketFetchNaver_(days);
+  } catch (e) {
+    errors.push('스마트스토어: ' + e.message);
+    channels.naver = marketCarryChannel_(prev, 'naver', '스마트스토어', e.message, today);
+    carried.push('스마트스토어');
+  }
   ['coupang', 'naver'].forEach(function (k) {
-    if (!channels[k]) return;
-    const w = marketWindows_(channels[k].daily, today);
-    channels[k].today = w.today;
-    channels[k].yday = w.yday;
-    channels[k].d7 = w.d7;
+    const c = channels[k];
+    if (!c) return;
+    if (!c.syncedAtKst) c.syncedAtKst = marketKst_(now);
+    const w = marketWindows_(c.daily || [], today);
+    c.today = w.today;
+    c.yday = w.yday;
+    c.d7 = w.d7;
   });
   const snap = {
     ok: errors.length === 0,
     syncedAt: now.toISOString(),
-    syncedAtKst: Utilities.formatDate(now, 'Asia/Seoul', 'MM-dd HH:mm'),
+    syncedAtKst: marketKst_(now),
     today: today,
     channels: channels,
+    carried: carried,
     errors: errors
   };
+
+  // 두 채널이 모두 실패했고 이전 정상 스냅샷이 있으면 → 덮어쓰지 않는다(화면 유지).
+  if (carried.length === 2 && prev && prev.channels) {
+    const keep = Object.assign({}, prev);
+    keep.lastAttemptAtKst = snap.syncedAtKst;
+    keep.carried = carried;
+    keep.errors = errors.concat(prev.errors || []).slice(0, 5);
+    return keep;
+  }
+
   marketSave_(snap);
   return snap;
 }

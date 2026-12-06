@@ -216,6 +216,8 @@ function renderChannels(d){
  const mmdd=x=>x?x.slice(5,7).replace(/^0/,'')+'/'+x.slice(8,10):'';
  const find=k=>chans.filter(c=>c.key===k)[0]||{today:{},d7:{}};
  const cafe=find('cafe24'),cp=find('coupang'),nv=find('naver');
+ // 한 채널이 동기화에 실패해 이전 자료로 버티는 중이면 화면에 분명히 표시한다(조용히 사라지지 않게).
+ const staleList=chans.filter(c=>c.stale||c.degraded).map(c=>c.label);
 
  // 1) 큰 숫자 4개
  const sub=t=>'자사몰 '+man(t.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
@@ -224,7 +226,7 @@ function renderChannels(d){
   card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>','자사몰 '+won(cafe.today&&cafe.today.orders)+' · 쿠팡 '+won(cp.today&&cp.today.orders)+' · 스마트스토어 '+won(nv.today&&nv.today.orders))+
   card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>','자사몰 '+man(cafe.d7.revenue)+' · 쿠팡 '+man(cp.d7.revenue)+' · 스마트스토어 '+man(nv.d7.revenue))+
   card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>','자사몰 '+won(cafe.d7.orders)+' · 쿠팡 '+won(cp.d7.orders)+' · 스마트스토어 '+won(nv.d7.orders));
- setCafeWhen('기준일 '+today+' · 자사몰 동기화 '+(d.cafe24SyncedAtKst||'-')+' · 마켓 동기화 '+(d.marketSyncedAtKst||'-')+' (5분 자동)');
+ setCafeWhen('기준일 '+today+' · 자사몰 동기화 '+(d.cafe24SyncedAtKst||'-')+' · 마켓 동기화 '+(d.marketSyncedAtKst||'-')+' (5분 자동)'+(staleList.length?' · ⚠ '+staleList.join('·')+' 자료 지연(마지막 정상 자료 유지)':''));
 
  // 2) 채널 카드 3개
  $('chCards3').innerHTML=chans.map(c=>{
@@ -234,7 +236,7 @@ function renderChannels(d){
   const d7=c.d7||{}, avg=Math.round((d7.revenue||0)/7), aov=d7.orders?Math.round(d7.revenue/d7.orders):0;
   const tag=(so.length?'<span class="tag so">품절 '+so.length+'</span>':'')+(lo.length?'<span class="tag lo">재고부족 '+lo.length+'</span>':'')+(!so.length&&!lo.length?'<span class="tag ok">품절·부족 없음</span>':'');
   const list=so.concat(lo).slice(0,4).map(x=>'<li>'+(x.label||'')+(x.stock!==undefined?' — 재고 '+won(x.stock):'')+'</li>').join('');
-  return '<div class="chcard '+c.key+'"><h4>'+c.label+'<span>'+(c.syncedAtKst||d.marketSyncedAtKst||'')+'</span></h4>'+
+  return '<div class="chcard '+c.key+'"><h4>'+c.label+'<span>'+((c.stale?'지연 · ':'')+(c.syncedAtKst||d.marketSyncedAtKst||''))+'</span></h4>'+
    '<div class="chnums">'+
     '<div class="chnum"><div class="l">오늘 매출</div><div class="v">'+won(c.today&&c.today.revenue)+'<small>원</small></div></div>'+
     '<div class="chnum"><div class="l">오늘 주문</div><div class="v">'+won(c.today&&c.today.orders)+'<small>건</small></div></div>'+
