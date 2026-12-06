@@ -56,3 +56,9 @@ Apps Script 편집기(`script.google.com`)에 접속할 수 없을 때 원본 �
 - `readCafe24Realtime(token)` — 저장된 스냅샷 반환. 로그인한 모든 계정
 - `syncCafe24Now(token)` — 즉시 동기화 후 스냅샷 반환. 오너 전용
 - `cafe24Redeem` — 인증 코드 교환용. 테스트 후 `Code.gs` 허용 목록에서 제거함(v18). 다시 인증이 필요하면 허용 목록에 한 번 넣고 배포한 뒤 호출하고 다시 제거한다.
+
+## MarketApi v1.1 (2026-12-06) — 쿠팡 채널 유실 방지
+- `marketGet_`: 5xx·429·네트워크 예외만 최대 3회 재시도, 4xx 는 즉시 실패
+- `marketSyncJob`: 한 채널만 실패하면 그 채널은 **이전 정상 스냅샷을 그대로 이어받아**(`stale:true`, `staleReason`, `staleFrom`) 보여주고, 두 채널 모두 실패하면 스냅샷을 덮어쓰지 않는다. 이전 자료도 없으면 빈 채널이라도 넣어 카드가 사라지지 않게 한다.
+- 채널별 `syncedAtKst` 기록 (`실시간 채널` 카드 우측 상단 시각)
+- 배포 버전 29 (2026-12-06 09:42). 중계 서버는 `/coupang/orders/summary` 를 캐시해 즉답(≈0.4초) → 504 로 채널이 빠지던 원인 제거
