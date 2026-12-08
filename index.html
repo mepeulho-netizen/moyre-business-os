@@ -70,7 +70,7 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
 @media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.card .v{font-size:32px}}
 </style></head>
 <body>
-<section class="login" id="loginPanel"><div class="brand">MOYRE</div><div class="muted">BUSINESS OPERATING SYSTEM · CLOUD<br>대표와 팀장은 동일한 운영 원장을 사용합니다.</div><form id="loginForm"><label>아이디</label><input id="username" required autocomplete="username" placeholder="owner / taewon / manager"><label>비밀번호</label><input id="password" type="password" required autocomplete="current-password"><button type="submit" id="loginBtn">로그인</button></form><p id="error" class="error"></p><p class="muted">안전한 비밀번호로 로그인하세요. 저장된 급여·원가·재고는 두 계정 모두 조회할 수 있습니다.</p></section>
+<section class="login" id="loginPanel"><div class="brand">MOYRE</div><div class="muted">BUSINESS OPERATING SYSTEM · CLOUD<br>대표와 팀장은 동일한 운영 데이터를 사용합니다.</div><form id="loginForm"><label>아이디</label><input id="username" required autocomplete="username" placeholder="owner / taewon / manager"><label>비밀번호</label><input id="password" type="password" required autocomplete="current-password"><button type="submit" id="loginBtn">로그인</button></form><p id="error" class="error"></p><p class="muted">안전한 비밀번호로 로그인하세요. 저장된 급여·원가·재고는 두 계정 모두 조회할 수 있습니다.</p></section>
 <section id="appPanel" class="hidden">
  <div class="head"><div><strong>MOYRE CLOUD</strong> · <span id="role"></span>　<span id="status">연결 중...</span></div><div class="right"><button id="backupBtn">Drive 백업</button><button id="importBtn">기존 JSON 가져오기</button><input type="file" class="hidden" id="importFile" accept=".json,application/json"><button id="reloadBtn">최신 데이터 불러오기</button><button id="logoutBtn">로그아웃</button></div></div>
  <div class="views" id="viewTabs"><button id="tabDash" class="active">경영 대시보드</button><button id="tabCafe">실시간 채널</button></div>
@@ -396,7 +396,7 @@ window.addEventListener('message',e=>{
   return;
  }
 });
-/* 주간 자동 연동: 다른 화면/탭에서 원장이 갱신되면 조용히 다시 불러온다(입력 중이면 건너뜀) */
+/* 주간 자동 연동: 다른 화면/탭에서 기록이 갱신되면 조용히 다시 불러온다(입력 중이면 건너뜀) */
 async function refreshLedgerIfChanged(){
  if(!auth||busy||queued!==null||conflicted)return;
  try{

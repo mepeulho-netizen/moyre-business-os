@@ -397,7 +397,7 @@
       + (monthAgg.tot.rev ? '기존 주차 카드의 통합 수수료 추정으로 계산하면 ' + w2won(monthAgg.tot.legacyCo) + '원(' + (legacyDiff >= 0 ? '+' : '') + w2won(legacyDiff) + '원 차이)입니다.' : '')
       + '<br>일별 자료는 자동연동이 수집한 ' + (src.min || '-') + ' ~ ' + (src.max || '-') + ' 구간만 있습니다. 그 밖의 날짜는 「일별 자료 없음」으로 표시합니다.';
 
-    // 원장 주차 기록(일별 자료 없는 달) 참고
+    // 직접 입력 주차 기록(일별 자료 없는 달) 참고
     refFor(W2.month, src);
   }
 
@@ -486,7 +486,7 @@
     refFor(W2.from.slice(0, 7), src, W2.from, W2.to);
   }
 
-  /* 원장에 남아 있는 주차 합계 기록(일별 자료가 없는 달)을 참고로 보여준다 */
+  /* 직접 입력으로 남아 있는 주차 합계 기록(일별 자료가 없는 달)을 참고로 보여준다 */
   function refFor(monthKeyStr, src, from, to) {
     var el = $('w2Ref');
     if (!el) return;
@@ -510,7 +510,7 @@
       return '<span style="display:inline-block;margin-right:14px">' + esc2(k) + ' <b>' + w2won(e.rev) + '원</b> <span style="color:#9a8a68">(광고비 ' + w2won(e.ads) + '원 · ' + e.n + '채널)</span></span>';
     }).join('');
     el.style.display = 'block';
-    el.innerHTML = '<b>참고 · 원장 주차 기록(일별 자료 없음)</b> — ' + monthLabel(monthKeyStr) + '에 사람이 직접 넣은 주차 합계입니다: ' + list;
+    el.innerHTML = '<b>참고 · 직접 입력 주차 기록(일별 자료 없음)</b> — ' + monthLabel(monthKeyStr) + '에 사람이 직접 넣은 주차 합계입니다: ' + list;
   }
 
   function w2render() {

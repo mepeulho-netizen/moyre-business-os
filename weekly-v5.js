@@ -4,11 +4,11 @@
  *     - 기본 보기 「전체(9월~현재)」: 2026-09 ~ 현재의 모든 월을 표·막대그래프에 한 번에 올리고,
  *       표 영역에 세로/가로 스크롤바를 둔다.
  *     - 일별 daily 가 있는 구간(11/30~)은 1-7 / 8-14 / 15-21 / 22-28 / 29-말일 로 합산.
- *     - 일별이 없는 과거 구간은 원장(state.records)의 주차 합계를 「원장 기록」 배지로 올린다.
+ *     - 일별이 없는 과거 구간은 직접 입력(state.records)의 주차 합계를 「직접 입력」 배지로 올린다.
  *       (주차 합계를 날짜별로 쪼개거나 추정치를 만들지 않는다. 기준일이 속한 구간에 그대로 배치)
  *     - 「월별」 보기, 「날짜 직접 지정」 보기도 유지.
  *  2) 「매출·광고 실적」 탭
- *     - 기존 월~일 주차 표를 숨기고, 같은 1~7일 기준 표로 통일한다(광고비는 원장 행에서 바로 수정).
+ *     - 기존 월~일 주차 표를 숨기고, 같은 1~7일 기준 표로 통일한다(광고비는 직접 입력 행에서 바로 수정).
  *  Apps Script 수정 없이 GitHub Pages(index.html)가 대시보드 HTML 에 주입한다.
  */
 (function () {
@@ -259,7 +259,7 @@
       b.hasDaily = b.coveredDays > 0;
     });
 
-    // 4) 원장 주차 기록 (날짜를 쪼개지 않고 기준일이 속한 구간에 배치)
+    // 4) 직접 입력 주차 기록 (날짜를 쪼개지 않고 기준일이 속한 구간에 배치)
     var ledgers = (src.ledger || []).filter(function (w) { return ledgerMonth(w) === mk; }).map(function (w) {
       var w2 = {}; for (var k in w) w2[k] = w[k];
       w2.bidx = ledgerBucketIdx(w2);
@@ -433,7 +433,7 @@
       var head2 = '<b>' + mo.label + '</b>';
       var bits = [];
       bits.push(mo.hasDaily ? '일별 ' + comma(d.rev) + '원' : '일별 자료 없음');
-      bits.push(mo.ledgers.length ? '원장 기록 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' : '원장 기록 없음');
+      bits.push(mo.ledgers.length ? '직접 입력 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' : '직접 입력 없음');
       body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
 
       mo.buckets.forEach(function (b) {
@@ -486,8 +486,8 @@
             : '<td><span class="w5sub">' + w.recs.length + '행</span></td>';
         }
         body += '<tr class="w5led">'
-          + '<td><div class="w5lb">원장 기록 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계</span></td>'
-          + '<td><span class="w5pill l">원장 기록</span></td>'
+          + '<td><div class="w5lb">직접 입력 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계</span></td>'
+          + '<td><span class="w5pill l">직접 입력</span></td>'
           + cells
           + '<td><b>' + won(w.rev) + '</b></td>'
           + '<td>' + (w.ord ? comma(w.ord) + '건' : '—') + '</td>'
@@ -509,7 +509,7 @@
     body += '<tr class="w5tot"><td>일별 집계 합계<div class="w5sub">1~7일 구간 합산</div></td><td><span class="w5pill d">일별</span></td>'
       + cols.map(function (c) { return '<td>' + won(dCh[c.key] || 0) + '</td>'; }).join('')
       + '<td>' + won(dt.rev) + '</td><td>' + comma(dt.ord) + '건</td><td>' + won(dt.fee) + '</td><td>' + won(dt.ads) + '</td><td>' + won(dt.co) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
-    body += '<tr class="w5tot"><td>원장 기록 합계<div class="w5sub">주차 단위 입력값</div></td><td><span class="w5pill l">원장</span></td>'
+    body += '<tr class="w5tot"><td>직접 입력 합계<div class="w5sub">주차 단위 입력값</div></td><td><span class="w5pill l">직접 입력</span></td>'
       + cols.map(function (c) { return '<td>' + won(lCh[c.key] || 0) + '</td>'; }).join('')
       + '<td>' + won(lt.rev) + '</td><td>' + comma(lt.ord) + '건</td><td>' + won(lt.fee) + '</td><td>' + won(lt.ads) + '</td><td>' + won(lt.co) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
 
@@ -553,8 +553,8 @@
           var wk = (/(\d{1,2})\s*주차/.exec(p) || ['', ''])[1];
           html += '<div class="w5col"><div class="w5box">'
             + '<div class="w5top">' + manwon(g.rev) + '</div>'
-            + '<div class="w5cb led" style="height:' + h + '%" title="원장 기록 ' + esc2(p) + ' · ' + won0(g.rev) + ' (' + g.n + '채널 합)"></div></div>'
-            + '<div class="w5cap" style="color:#9a5b00">원장' + esc2(wk) + '주</div></div>';
+            + '<div class="w5cb led" style="height:' + h + '%" title="직접 입력 ' + esc2(p) + ' · ' + won0(g.rev) + ' (' + g.n + '채널 합)"></div></div>'
+            + '<div class="w5cap" style="color:#9a5b00">직접' + esc2(wk) + '주</div></div>';
         });
       }
       html += '</div>';
@@ -638,7 +638,7 @@
     if (!st) return;
     var el = $('dataNotice');
     if (!el) return;
-    var txt = '원장 기록: 11월 1~4주차 주 단위 입력 · 자동연동 일별: 11/30~현재 · 9~10월은 기록이 없습니다. 일별·SKU별 수치는 미확인으로, 추정값은 추정으로 표시합니다.';
+    var txt = '직접 입력: 11월 1~4주차 주 단위 입력 · 자동연동 일별: 11/30~현재 · 9~10월은 기록이 없습니다. 일별·SKU별 수치는 미확인으로, 추정값은 추정으로 표시합니다.';
     if (el.textContent !== txt) el.textContent = txt;
   }
 
@@ -693,10 +693,10 @@
       models.forEach(function (mo) { mo.buckets.forEach(function (b) { covDays += b.coveredDays; }); });
 
       kpis = kpi('일별 집계 매출 (1~7일)', won(dt.rev), (src.min ? src.min + ' ~ ' + src.max : '—') + ' · 자료 ' + covDays + '일', 'hl')
-        + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
+        + kpi('직접 입력 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
         + kpi((thisMk ? monthShort(thisMk) : '이번 달') + ' 1일~오늘 (' + src.today + ')', mtd.rev ? won(mtd.rev) : '—', mtd.rev ? comma(mtd.ord) + '건 · 일별 자료 기준' : '일별 자료 없음', '')
-        + kpi('광고비 (일별+원장)', won(dt.ads + lt.ads), (dt.ads + lt.ads) && (dt.rev || lt.rev) ? '매출 대비 ' + ((dt.ads + lt.ads) / Math.max(1, dt.rev + lt.rev) * 100).toFixed(1) + '%' : '입력된 광고비 없음', '')
-        + kpi('추정 공헌이익 (일별+원장)', won(dt.co + lt.co), (dt.rev || lt.rev) ? '공헌이익률 ' + ((dt.co + lt.co) / Math.max(1, dt.rev + lt.rev) * 100).toFixed(1) + '%' : '—', '');
+        + kpi('광고비 (일별+직접 입력)', won(dt.ads + lt.ads), (dt.ads + lt.ads) && (dt.rev || lt.rev) ? '매출 대비 ' + ((dt.ads + lt.ads) / Math.max(1, dt.rev + lt.rev) * 100).toFixed(1) + '%' : '입력된 광고비 없음', '')
+        + kpi('추정 공헌이익 (일별+직접 입력)', won(dt.co + lt.co), (dt.rev || lt.rev) ? '공헌이익률 ' + ((dt.co + lt.co) / Math.max(1, dt.rev + lt.rev) * 100).toFixed(1) + '%' : '—', '');
 
       $('w5Kpis').innerHTML = kpis;
       $('w5Chart').innerHTML = chartHtml(models);
@@ -707,9 +707,9 @@
       $('w5Cap').innerHTML = '매출 = 취소·반품을 뺀 <b>실결제</b>(자사몰=카페24 결제금액, 쿠팡·스마트스토어=결제금액). '
         + '수수료 = 채널 실측 요율(' + rates + '). '
         + '<b>일별</b> 행은 자동연동 일별 자료(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')를 1~7일 구간으로 합산했고, '
-        + '<b>원장 기록</b> 행은 사람이 입력한 주차 합계를 기준일이 속한 1~7일 구간에 그대로 올린 것입니다(값을 날짜로 쪼개지 않음). '
+        + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계를 기준일이 속한 1~7일 구간에 그대로 올린 것입니다(값을 날짜로 쪼개지 않음). '
         + '두 자료는 기간이 겹칠 수 있어(11월 4주차와 11/30 일별) 하나의 합계로 더하지 않고 각각 표시합니다. '
-        + (models.some(function (mo) { return !mo.hasAny; }) ? '<br>9월·10월은 원장 기록과 일별 자료가 모두 없어 「자료 없음」으로 표시했습니다.' : '');
+        + (models.some(function (mo) { return !mo.hasAny; }) ? '<br>9월·10월은 직접 입력과 일별 자료가 모두 없어 「자료 없음」으로 표시했습니다.' : '');
       paintMode();
     } catch (e) {
       if (window.console) console.warn('w5 render', e);
@@ -769,7 +769,7 @@
     $('w5Table').innerHTML = '<table class="w5tb"><thead>' + head + '</thead><tbody>' + rows + tot + '</tbody></table>';
     $('w5RangeNote').textContent = W5.from + ' ~ ' + W5.to + ' · ' + a.days + '일 (일별 자료만)';
     var missing = a.days - a.coveredDays;
-    $('w5Cap').innerHTML = '날짜 직접 지정은 <b>일별 자료</b>(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')만 합산합니다. 원장의 주차 합계는 날짜로 쪼갤 수 없어 넣지 않았습니다.'
+    $('w5Cap').innerHTML = '날짜 직접 지정은 <b>일별 자료</b>(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')만 합산합니다. 직접 입력의 주차 합계는 날짜로 쪼갤 수 없어 넣지 않았습니다.'
       + (missing > 0 ? '<br>조회 ' + a.days + '일 중 <b>' + missing + '일</b>은 일별 자료가 없습니다(—).' : '');
   }
 
@@ -842,8 +842,8 @@
       title.setAttribute('data-w5', '1');
       var h = title.querySelector('h2');
       var sp = title.querySelector('span');
-      if (h) h.textContent = '자동 연동 원장 · 수수료율 설정';
-      if (sp) sp.textContent = '원장에는 월~일 주 단위로 저장됩니다 · 1~7일 집계는 위 표 기준';
+      if (h) h.textContent = '자동 연동 · 수수료율 설정';
+      if (sp) sp.textContent = '구글 시트에는 월~일 주 단위로 저장됩니다 · 1~7일 집계는 위 표 기준';
     }
   }
 
@@ -882,16 +882,16 @@
       var rev = dt.rev + lt.rev, ads = dt.ads + lt.ads, co = dt.co + lt.co;
       $('w5sCards').innerHTML =
         kpi('일별 집계 매출 (1~7일)', won(dt.rev), (models.length === 1 ? monthLabel(models[0].mk) : (src.min ? src.min + ' ~ ' + src.max : '—')) + ' · 자료 ' + models.reduce(function (s, mo) { return s + mo.buckets.reduce(function (a, b) { return a + b.coveredDays; }, 0); }, 0) + '일', 'hl')
-        + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
-        + kpi('광고비 (일별+원장)', won(ads), rev ? '매출 대비 ' + (ads / rev * 100).toFixed(1) + '% · ROAS ' + (ads ? (rev / ads).toFixed(2) + '배' : '—') : '—', '')
-        + kpi('추정 공헌이익 (일별+원장)', won(co), rev ? '공헌이익률 ' + (co / rev * 100).toFixed(1) + '%' : '—', '');
+        + kpi('직접 입력 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
+        + kpi('광고비 (일별+직접 입력)', won(ads), rev ? '매출 대비 ' + (ads / rev * 100).toFixed(1) + '% · ROAS ' + (ads ? (rev / ads).toFixed(2) + '배' : '—') : '—', '')
+        + kpi('추정 공헌이익 (일별+직접 입력)', won(co), rev ? '공헌이익률 ' + (co / rev * 100).toFixed(1) + '%' : '—', '');
 
       $('w5sTable').innerHTML = tableHtml(models, { adInput: true, channelFilter: chFilter, today: src.today });
       $('w5sNote').textContent = W5S.channel === '전체' ? '' : W5S.channel + '만 표시';
       $('w5sCap').innerHTML = '구간은 <b>매월 1일 스타트</b>(1-7 / 8-14 / 15-21 / 22-28 / 29-말일)로 끊었습니다. '
         + '<b>일별</b> 행은 자동연동 일별 자료(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')를 구간별로 합산한 값이고, '
-        + '<b>원장 기록</b> 행은 사람이 입력한 주차 합계입니다(값을 날짜로 쪼개지 않음). '
-        + '광고비 입력칸은 원장 기록 행에서만 열립니다. 자동연동 행의 광고비는 주 단위 값을 구간 매출 비중으로 안분해 보여 줍니다.';
+        + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계입니다(값을 날짜로 쪼개지 않음). '
+        + '광고비 입력칸은 직접 입력 행에서만 열립니다. 자동연동 행의 광고비는 주 단위 값을 구간 매출 비중으로 안분해 보여 줍니다.';
     } catch (e) {
       if (window.console) console.warn('w5 sales render', e);
     }
@@ -919,7 +919,7 @@
     var rec = null;
     try { (state.records || []).forEach(function (r) { if (String(r.id) === String(id)) rec = r; }); } catch (e) { }
     if (!rec) return;
-    if (!confirm(rec.period + ' · ' + rec.channel + ' 실적 ' + comma(rec.revenue) + '원을 원장에서 삭제할까요?')) return;
+    if (!confirm(rec.period + ' · ' + rec.channel + ' 실적 ' + comma(rec.revenue) + '원을 기록에서 삭제할까요?')) return;
     try { state.records = state.records.filter(function (r) { return String(r.id) !== String(id); }); } catch (e) { }
     try { persist(); } catch (e) { }
     w5SalesRender();
