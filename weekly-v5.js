@@ -3,7 +3,7 @@
  *  1) 경영 대시보드 「주차별 매출」
  *     - 기본 보기 「전체(9월~현재)」: 2026-09 ~ 현재의 모든 월을 표·막대그래프에 한 번에 올리고,
  *       표 영역에 세로/가로 스크롤바를 둔다.
- *     - 일별 daily 가 있는 구간(11/30~)은 1-7 / 8-14 / 15-21 / 22-28 / 29-말일 로 합산.
+ *     - 일별 daily 가 있는 구간(11/30~)은 1-7 / 8-14 / 15-21 / 22-말일 4구간으로 합산.
  *     - 일별이 없는 과거 구간은 직접 입력(state.records)의 주차 합계를 「직접 입력」 배지로 올린다.
  *       (주차 합계를 날짜별로 쪼개거나 추정치를 만들지 않는다. 기준일이 속한 구간에 그대로 배치)
  *     - 「월별」 보기, 「날짜 직접 지정」 보기도 유지.
@@ -25,6 +25,30 @@
     { key: '기타', label: '기타', short: '기타', color: '#9aa7bb' }
   ];
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+
+  /* 주차별 광고비 직접 입력(네이버 · 쿠팡 · 카페24) — state.settings.adWeeks에 저장된다 */
+  var ADCAT = [
+    { key: 'naver', label: '네이버', ch: '스마트스토어' },
+    { key: 'coupang', label: '쿠팡', ch: '쿠팡' },
+    { key: 'cafe24', label: '카페24', ch: '자사몰 일반' }
+  ];
+  function catByCh(ch) { for (var i = 0; i < ADCAT.length; i++) if (ADCAT[i].ch === ch) return ADCAT[i]; return null; }
+  function adStore() {
+    var st = null; try { st = (typeof state !== 'undefined') ? state : null; } catch (e) { st = null; }
+    if (!st) return {};
+    if (!st.settings || typeof st.settings !== 'object') st.settings = {};
+    if (!st.settings.adWeeks || typeof st.settings.adWeeks !== 'object') return {};
+    return st.settings.adWeeks;
+  }
+  function adKey(mk, b) { return mk + '|' + b; }
+  function adGet(mk, b, cat) {
+    var o = adStore()[adKey(mk, b)];
+    if (!o) return null;
+    var v = o[cat];
+    if (v === undefined || v === null || v === '') return null;
+    var n = num(v);
+    return isFinite(n) ? n : null;
+  }
 
   /* ── 도우미 ─────────────────────────────────────────── */
   function pad2(n) { return (Number(n) < 10 ? '0' : '') + Number(n); }
@@ -70,7 +94,7 @@
   /* ── 1~7일 구간 ─────────────────────────────────────── */
   function bucketSpans(mk) {
     var p = String(mk).split('-'), y = +p[0], m = +p[1], last = lastDayOf(y, m);
-    var spans = [[1, 7], [8, 14], [15, 21], [22, 28], [29, last]];
+    var spans = [[1, 7], [8, 14], [15, 21], [22, last]];   // 4주차 = 22일~말일 (29~31일 포함)
     var out = [];
     spans.forEach(function (s, i) {
       if (s[0] > last) return;
@@ -87,7 +111,7 @@
     });
     return out;
   }
-  function bucketIdxOfDay(day) { var d = Number(day); return d <= 7 ? 0 : (d <= 14 ? 1 : (d <= 21 ? 2 : (d <= 28 ? 3 : 4))); }
+  function bucketIdxOfDay(day) { var d = Number(day); return d <= 7 ? 0 : (d <= 14 ? 1 : (d <= 21 ? 2 : 3)); }
 
   /* ── 자료 모으기 ────────────────────────────────────── */
   function collect() {
@@ -187,7 +211,7 @@
     if (w.date && /^\d{4}-\d{2}-\d{2}/.test(w.date)) day = +w.date.slice(8, 10);
     if (!day) {
       var m = /(\d{1,2})\s*월\s*(\d{1,2})\s*주차/.exec(w.period || '');
-      if (m) return Math.max(0, Math.min(4, (+m[2]) - 1));
+      if (m) return Math.max(0, Math.min(3, (+m[2]) - 1));   // 5주차로 적힌 과거 값도 4주차로 모은다
       return 0;
     }
     return bucketIdxOfDay(day);
@@ -210,6 +234,27 @@
     var spans = bucketSpans(mk);
     var buckets = spans.map(newBucket);
     var ls = src.min, le = src.max;
+
+    // 0) 주차별 광고비 직접 입력값과, 같은 구간·카테고리에 남아 있는 주차 기록 수
+    var store = adStore(), adsTyped = {}, ledN = {};
+    buckets.forEach(function (b) {
+      var o = store[adKey(mk, b.idx)];
+      if (!o) return;
+      var t = {};
+      ADCAT.forEach(function (a) {
+        var v = o[a.key];
+        if (v === undefined || v === null || v === '') return;
+        var n = num(v);
+        if (isFinite(n) && n >= 0) t[a.key] = n;
+      });
+      if (Object.keys(t).length) adsTyped[b.idx] = t;
+    });
+    (src.ledger || []).forEach(function (w) {
+      if (ledgerMonth(w) !== mk) return;
+      var cat = catByCh(w.ch); if (!cat) return;
+      var k = ledgerBucketIdx(w) + '|' + cat.key;
+      ledN[k] = (ledN[k] || 0) + 1;
+    });
 
     // 1) 일별 합산
     var last = lastDayOf(y, m);
@@ -241,6 +286,17 @@
       });
     });
 
+    // 2-b) 주차별 광고비 직접 입력값(네이버·쿠팡·카페24)이 있으면 그 구간 광고비를 덮어쓴다
+    buckets.forEach(function (b) {
+      var t = adsTyped[b.idx]; if (!t) return;
+      ADCAT.forEach(function (a) {
+        if (t[a.key] === undefined) return;
+        var e = b.ch[a.ch]; if (!e) return;
+        if (ledN[b.idx + '|' + a.key]) { e.ads = 0; return; }   // 그 구간에 주차 기록이 있으면 그 행에 담는다
+        e.ads = t[a.key];
+      });
+    });
+
     // 3) 수수료·공헌이익 확정
     buckets.forEach(function (b) {
       var bt = emptyAgg();
@@ -265,6 +321,22 @@
       w2.bidx = ledgerBucketIdx(w2);
       return w2;
     }).sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
+
+    // 4-b) 주차별 광고비 직접 입력값을 주차 기록 행에 나누어 넣는다(합계 = 입력값, 공헌이익도 다시 계산)
+    var usedAd = {};
+    ledgers.forEach(function (w) {
+      var cat = catByCh(w.ch); if (!cat) return;
+      var t = adsTyped[w.bidx]; if (!t || t[cat.key] === undefined) return;
+      var k = w.bidx + '|' + cat.key;
+      var n = Math.max(1, ledN[k] || 1);
+      var cnt = usedAd[k] || 0;
+      var share = Math.round(t[cat.key] / n);
+      var val = (cnt === n - 1) ? Math.max(0, t[cat.key] - share * (n - 1)) : share;
+      usedAd[k] = cnt + 1;
+      w.ads = val;
+      w.fee = Math.round(num(w.fee)); w.goods = Math.round(num(w.goods)); w.ship = Math.round(num(w.ship));
+      w.co = num(w.rev) - w.goods - w.ship - w.fee - w.ads;
+    });
 
     var dailyTot = emptyAgg(), ledTot = emptyAgg();
     buckets.forEach(function (b) { ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { dailyTot[k] += b.tot[k]; }); });
@@ -402,6 +474,18 @@
       '#w5Sales .w5pill.n{background:#eef0f4;color:#7a8698}',
       '#w5Sales .w5pill.on{background:#fff3e0;color:#a5670f}',
       '#w5Sales .w5cap2{font-size:11.5px;color:#6d7c93;line-height:1.75;margin:10px 0 0}',
+      /* 주차별 광고비 입력 표 */
+      '#w5Sales .w5adspanel{margin:0 0 16px;padding:14px 16px;background:#fbfcfe;border:1px solid #e3eaf5;border-radius:14px}',
+      '#w5Sales .w5adsHead{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:baseline;margin-bottom:10px}',
+      '#w5Sales .w5adsHead b{font-size:14.5px;color:#12203a;font-weight:900}',
+      '#w5Sales .w5adsHead span{font-size:11.5px;color:#6d7c93;font-weight:700;line-height:1.6}',
+      '#w5Sales .w5adswrap{max-height:280px;overflow:auto;border:1px solid #e6ecf6;border-radius:11px;background:#fff}',
+      '#w5Sales .w5adstb{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}',
+      '#w5Sales .w5adstb th{position:sticky;top:0;z-index:2;background:#eef2f9;color:#3f4d63;font-size:11.5px;font-weight:800;text-align:right;padding:8px 10px;border-bottom:1px solid #dfe6f1;white-space:nowrap}',
+      '#w5Sales .w5adstb td{padding:7px 10px;text-align:right;border-bottom:1px solid #eef1f6;white-space:nowrap}',
+      '#w5Sales .w5adstb th:first-child,#w5Sales .w5adstb td:first-child{text-align:left}',
+      '#w5Sales .w5adIn{width:118px;border:1px solid #d8e0ec;border-radius:8px;padding:8px 10px;font-size:13.5px;font-weight:800;text-align:right;color:#12203a;background:#fff;font-variant-numeric:tabular-nums}',
+      '#w5Sales .w5adIn:focus{outline:2px solid #9fb4d6;outline-offset:1px;border-color:#425be8}',
       '#w5Sales input.w5ad{width:112px;text-align:right;font-size:12.5px;padding:5px 7px;border:1px solid #d7deeb;border-radius:7px;font-variant-numeric:tabular-nums}'
     ].join('\n');
     document.head.appendChild(st);
@@ -473,12 +557,7 @@
       ledRows.forEach(function (w) {
         if (chFilter && !w.ch[chFilter]) return;
         var cells = cols.map(function (c) { return '<td>' + (w.ch[c.key] ? '<b>' + won(w.ch[c.key]) + '</b>' : '—') + '</td>'; }).join('');
-        var adsCell;
-        if (opts.adInput) {
-          adsCell = '<td><input class="w5ad" type="text" inputmode="numeric" value="' + comma(w.ads) + '" data-id="' + esc2(String(w.recs[0].id)) + '" onchange="w5SalesSetAd(this)" aria-label="광고비"></td>';
-        } else {
-          adsCell = '<td>' + won(w.ads) + '</td>';
-        }
+        var adsCell = '<td>' + won(w.ads) + '</td>';
         var delBtn = '';
         if (del) {
           delBtn = w.recs.length === 1
@@ -666,7 +745,7 @@
       if (W5.mode === 'month') {
         var mk = W5.month || (monthKeys(src).slice().reverse()[0] || '');
         models = mk ? [monthModel(mk, src)] : [];
-        rangeNote = mk ? monthLabel(mk) + ' · 1~7 / 8~14 / 15~21 / 22~28 / 29~말일' : '자료 없음';
+        rangeNote = mk ? monthLabel(mk) + ' · 1~7 / 8~14 / 15~21 / 22~말일' : '자료 없음';
       } else {
         models = monthKeys(src).map(function (k) { return monthModel(k, src); });
         rangeNote = '2026년 9월 ~ ' + (src.today ? monthLabel(src.today.slice(0, 7)) : '현재') + ' · 전체 구간';
@@ -802,9 +881,34 @@
   /* ── B: 매출·광고 실적 탭 ───────────────────────────── */
   var W5S = { month: 'all', channel: '전체' };
 
+  /* 주차별 광고비 입력 표 — 네이버 · 쿠팡 · 카페24 */
+  function adsPanelHtml(models) {
+    var rows = '';
+    models.forEach(function (mo) {
+      mo.buckets.forEach(function (b) {
+        var sum = 0, cells = '';
+        ADCAT.forEach(function (a) {
+          var v = adGet(mo.mk, b.idx, a.key);
+          if (v != null) sum += v;
+          cells += '<td><input class="w5adIn" type="text" inputmode="numeric" autocomplete="off"'
+            + ' value="' + (v == null ? '' : comma(v)) + '" placeholder="0"'
+            + ' data-mk="' + mo.mk + '" data-b="' + b.idx + '" data-cat="' + a.key + '"'
+            + ' onchange="w5AdSet(this)" aria-label="' + esc2(mo.label) + ' ' + (b.idx + 1) + '주차 ' + a.label + ' 광고비"></td>';
+        });
+        rows += '<tr><td><div class="w5lb">' + esc2(mo.short) + ' ' + (b.idx + 1) + '주차</div>'
+          + '<span class="w5sub">' + b.from.slice(5).replace('-', '/') + ' ~ ' + b.to.slice(5).replace('-', '/') + '</span></td>'
+          + cells + '<td><b>' + won(sum) + '</b></td></tr>';
+      });
+    });
+    return '<div class="w5adsHead"><b>주차별 광고비 직접 입력</b>'
+      + '<span>네이버 · 쿠팡 · 카페24 광고비를 주차별로 넣으면 합계가 그 주차의 광고비가 되고, ROAS·추정 공헌이익에 바로 반영됩니다. 입력하면 자동 저장됩니다.</span></div>'
+      + '<div class="w5adswrap"><table class="w5adstb"><thead><tr><th>주차</th><th>네이버</th><th>쿠팡</th><th>카페24</th><th>합계</th></tr></thead><tbody>'
+      + rows + '</tbody></table></div>';
+  }
+
   function salesShell() {
     return '<div class="section-title"><h2>주차별 실적 · 광고비 수정</h2>'
-      + '<span>매월 1일 스타트 · 1~7 / 8~14 / 15~21 / 22~28 / 29~말일 기준으로 집계합니다</span></div>'
+      + '<span>매월 1일 스타트 · 1~7 / 8~14 / 15~21 / 22~말일 4주차 기준으로 집계합니다</span></div>'
       + '<div class="panel" id="w5Sales">'
       + '<div class="w5bar">'
       + ' <div class="w5side">'
@@ -814,6 +918,7 @@
       + ' <div class="w5side"><span class="w5pill d">1~7일 구간 기준</span><span class="miniNote" id="w5sNote"></span></div>'
       + '</div>'
       + '<div class="w5cards" id="w5sCards"></div>'
+      + '<div class="w5adspanel" id="w5AdsPanel"></div>'
       + '<div class="w5scroll" id="w5sTable"></div>'
       + '<p class="w5cap2" id="w5sCap"></p>'
       + '</div>';
@@ -880,6 +985,7 @@
       });
       var chFilter = W5S.channel;
       var rev = dt.rev + lt.rev, ads = dt.ads + lt.ads, co = dt.co + lt.co;
+      if ($('w5AdsPanel')) $('w5AdsPanel').innerHTML = adsPanelHtml(models);
       $('w5sCards').innerHTML =
         kpi('일별 집계 매출 (1~7일)', won(dt.rev), (models.length === 1 ? monthLabel(models[0].mk) : (src.min ? src.min + ' ~ ' + src.max : '—')) + ' · 자료 ' + models.reduce(function (s, mo) { return s + mo.buckets.reduce(function (a, b) { return a + b.coveredDays; }, 0); }, 0) + '일', 'hl')
         + kpi('직접 입력 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
@@ -888,10 +994,10 @@
 
       $('w5sTable').innerHTML = tableHtml(models, { adInput: true, channelFilter: chFilter, today: src.today });
       $('w5sNote').textContent = W5S.channel === '전체' ? '' : W5S.channel + '만 표시';
-      $('w5sCap').innerHTML = '구간은 <b>매월 1일 스타트</b>(1-7 / 8-14 / 15-21 / 22-28 / 29-말일)로 끊었습니다. '
+      $('w5sCap').innerHTML = '구간은 <b>매월 1일 스타트 4주차</b>(1-7 / 8-14 / 15-21 / 22-말일)로 끊었습니다. '
         + '<b>일별</b> 행은 자동연동 일별 자료(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')를 구간별로 합산한 값이고, '
         + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계입니다(값을 날짜로 쪼개지 않음). '
-        + '광고비 입력칸은 직접 입력 행에서만 열립니다. 자동연동 행의 광고비는 주 단위 값을 구간 매출 비중으로 안분해 보여 줍니다.';
+        + '광고비는 <b>주차별 광고비 직접 입력</b>표(네이버·쿠팡·카페24)에서 넣으면 그 주차의 광고비로 합산되어 ROAS·추정 공헌이익에 바로 반영되고 자동 저장됩니다. ';
     } catch (e) {
       if (window.console) console.warn('w5 sales render', e);
     }
@@ -899,6 +1005,29 @@
 
   window.w5SalesMonth = function (v) { W5S.month = v || 'all'; w5SalesRender(); };
   window.w5SalesChannel = function (v) { W5S.channel = v || '전체'; w5SalesRender(); };
+
+  /* 주차별 광고비 직접 입력 → state.settings.adWeeks 저장 후 바로 다시 그린다 */
+  window.w5AdSet = function (el) {
+    if (!el) return;
+    var mk = el.getAttribute('data-mk'), b = el.getAttribute('data-b'), cat = el.getAttribute('data-cat');
+    if (!mk || b === null || !cat) return;
+    var raw = String(el.value).replace(/[^0-9.\-]/g, '');
+    var v = Math.round(Number(raw) || 0);
+    if (v < 0) { alert('광고비는 0 이상의 숫자로 입력하세요.'); w5SalesRender(); return; }
+    var st = null;
+    try { st = (typeof state !== 'undefined') ? state : null; } catch (e) { st = null; }
+    if (!st) { w5SalesRender(); return; }
+    if (!st.settings || typeof st.settings !== 'object') st.settings = {};
+    if (!st.settings.adWeeks || typeof st.settings.adWeeks !== 'object') st.settings.adWeeks = {};
+    var k = adKey(mk, b);
+    var o = st.settings.adWeeks[k] || (st.settings.adWeeks[k] = {});
+    if (raw === '') delete o[cat]; else o[cat] = v;
+    if (!Object.keys(o).length) delete st.settings.adWeeks[k];
+    try { persist(); } catch (e) { }
+    try { el.blur(); } catch (e) { }
+    w5SalesRender();
+    try { renderDashboard(); } catch (e) { }
+  };
   window.w5SalesSetAd = function (el) {
     if (!el) return;
     var id = el.getAttribute('data-id');
