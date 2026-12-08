@@ -522,9 +522,12 @@
       var bits = [];
       bits.push(mo.hasDaily ? '일별 ' + comma(d.rev) + '원' : '일별 자료 없음');
       bits.push(mo.ledgers.length ? '직접 입력 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' : '직접 입력 없음');
-      body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
+      // 주차별로 묶어 최신 주차(4주차) → 1주차 순으로 올린다.
+      // 같은 주차 안에서는 「일별」 행 바로 아래에 그 주차의 「직접 입력」 행을 붙인다.
+      var byBucket = {};
+      function bucketBox(i) { if (!byBucket[i]) byBucket[i] = { daily: '', leds: [] }; return byBucket[i]; }
 
-      mo.buckets.slice().reverse().forEach(function (b) {
+      mo.buckets.forEach(function (b) {
         var has = b.hasDaily;
         var cells = cols.map(function (c) { return cell(b.ch[c.key] ? b.ch[c.key].rev : 0, has); }).join('');
         var totRev = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].rev : 0); }, 0);
@@ -532,7 +535,7 @@
         var totFee = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].fee : 0); }, 0);
         var totAds = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].ads : 0); }, 0);
         var totCo = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].co : 0); }, 0);
-        body += '<tr class="w5b' + (has ? '' : ' w5empty') + '">'
+        bucketBox(b.idx).daily = '<tr class="w5b' + (has ? '' : ' w5empty') + '">'
           + '<td><div class="w5lb">' + esc2(b.label) + '</div><span class="w5sub">' + b.from + ' ~ ' + b.to + ' (' + b.days + '일)</span></td>'
           + '<td>' + statusPill(b, today) + '</td>'
           + cells
@@ -545,22 +548,20 @@
 
       var ledRows;
       if (opts.adInput) {
-        ledRows = mo.ledgers.map(function (w) { return { period: w.period, date: w.date, recs: [w], rev: w.rev, fee: w.fee, ads: w.ads, co: w.co, ord: w.orders, ch: (function () { var o = {}; o[w.ch] = w.rev; return o; })() }; });
+        ledRows = mo.ledgers.map(function (w) { return { period: w.period, date: w.date, bidx: w.bidx, recs: [w], rev: w.rev, fee: w.fee, ads: w.ads, co: w.co, ord: w.orders, ch: (function () { var o = {}; o[w.ch] = w.rev; return o; })() }; });
       } else {
         var order = [], map = {};
         mo.ledgers.forEach(function (w) {
           var k = (w.period || '') + '|' + (w.date || '');
           var g = map[k];
-          if (!g) { g = map[k] = { period: w.period, date: w.date, recs: [], rev: 0, fee: 0, ads: 0, co: 0, ord: 0, ch: {} }; order.push(k); }
+          if (!g) { g = map[k] = { period: w.period, date: w.date, bidx: w.bidx, recs: [], rev: 0, fee: 0, ads: 0, co: 0, ord: 0, ch: {} }; order.push(k); }
           g.recs.push(w); g.rev += w.rev; g.fee += w.fee; g.ads += w.ads; g.co += w.co; g.ord += w.orders;
           g.ch[w.ch] = (g.ch[w.ch] || 0) + w.rev;
         });
         ledRows = order.map(function (k) { return map[k]; });
       }
 
-      ledRows = ledRows.slice().reverse();          // 직접 입력 행도 최신 기준일이 위로
-
-      ledRows.forEach(function (w) {
+      ledRows.slice().reverse().forEach(function (w) {      // 직접 입력 행도 최신 기준일이 위로
         if (chFilter && !w.ch[chFilter]) return;
         var cells = cols.map(function (c) { return '<td>' + (w.ch[c.key] ? '<b>' + won(w.ch[c.key]) + '</b>' : '—') + '</td>'; }).join('');
         var adsCell = '<td>' + won(w.ads) + '</td>';
@@ -570,7 +571,7 @@
             ? '<td><button class="btn xs" type="button" style="background:#f3e7e7;color:#9b2c2c" onclick="w5SalesDel(\'' + esc2(String(w.recs[0].id)) + '\')">삭제</button></td>'
             : '<td><span class="w5sub">' + w.recs.length + '행</span></td>';
         }
-        body += '<tr class="w5led">'
+        bucketBox(w.bidx == null ? 0 : w.bidx).leds.push('<tr class="w5led">'
           + '<td><div class="w5lb">직접 입력 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계</span></td>'
           + '<td><span class="w5pill l">직접 입력</span></td>'
           + cells
@@ -578,7 +579,13 @@
           + '<td>' + (w.ord ? comma(w.ord) + '건' : '—') + '</td>'
           + '<td>' + won(w.fee) + '</td>'
           + adsCell
-          + '<td><b>' + won(w.co) + '</b></td>' + delBtn + '</tr>';
+          + '<td><b>' + won(w.co) + '</b></td>' + delBtn + '</tr>');
+      });
+
+      body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
+      Object.keys(byBucket).map(Number).sort(function (a, b) { return b - a; }).forEach(function (i) {
+        if (byBucket[i].daily) body += byBucket[i].daily;
+        byBucket[i].leds.forEach(function (h) { body += h; });
       });
     });
 
