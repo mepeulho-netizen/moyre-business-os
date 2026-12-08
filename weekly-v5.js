@@ -129,7 +129,7 @@
       co = rev - goods - ship - fee - ads;
       out.ledger.push({
         id: r.id, period: String(r.period || ''), date: r.date ? String(r.date) : '',
-        ch: ck, rev: rev, ads: ads, orders: num(r.orders), units: num(r.units),
+        ch: ck, rev: rev, ads: ads, orders: num(r.orders), ord: num(r.orders), units: num(r.units),
         fee: fee, goods: goods, ship: ship, co: co, detailCost: !!r.detailCost,
         source: String(r.source || '')
       });
@@ -433,7 +433,7 @@
       var head2 = '<b>' + mo.label + '</b>';
       var bits = [];
       bits.push(mo.hasDaily ? '일별 ' + comma(d.rev) + '원' : '일별 자료 없음');
-      bits.push(mo.ledgers.length ? '원장 기록 ' + mo.ledgers.length + '건 ' + comma(l.rev) + '원' : '원장 기록 없음');
+      bits.push(mo.ledgers.length ? '원장 기록 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' : '원장 기록 없음');
       body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
 
       mo.buckets.forEach(function (b) {
@@ -680,6 +680,7 @@
       var thisMk = src.today ? src.today.slice(0, 7) : '';
       var thisMonth = null;
       models.forEach(function (mo) { if (mo.mk === thisMk) thisMonth = mo; });
+      if (!thisMonth && thisMk) { try { thisMonth = monthModel(thisMk, src); } catch (e) { thisMonth = null; } }
       var mtd = { rev: 0, ord: 0, days: 0 };
       if (thisMonth) {
         thisMonth.buckets.forEach(function (b) {
