@@ -429,12 +429,14 @@
 
     var max = 1;
     a.dayRows.forEach(function (r) { max = Math.max(max, r.rev); });
-    $('w2Chart').innerHTML = '<div class="w2chart">' + a.dayRows.map(function (r) {
+    var step = days > 16 ? Math.ceil(days / 14) : 1;                 // 긴 구간은 날짜 라벨을 솎아 낸다
+    $('w2Chart').innerHTML = '<div class="w2chart">' + a.dayRows.map(function (r, i) {
       var h = r.covered ? Math.max(2, Math.round(r.rev / max * 100)) : 0;
+      var lab = (i % step === 0) ? (r.d.slice(5, 7).replace(/^0/, '') + '/' + r.d.slice(8, 10)) : '';
       return '<div class="w2col"><div class="w2box">'
-        + '<div class="w2top">' + (r.covered ? manwon(r.rev) : '—') + '</div>'
-        + '<div class="w2cb" style="height:' + h + '%;background:' + (r.covered ? '#425be8' : '#dfe5ee') + '" title="' + r.d + ' ' + w2won(r.rev) + '원"></div></div>'
-        + '<div class="w2cap">' + r.d.slice(5, 7).replace(/^0/, '') + '/' + r.d.slice(8, 10) + '</div></div>';
+        + '<div class="w2top">' + (r.covered ? manwon(r.rev) : '') + '</div>'
+        + '<div class="w2cb" style="height:' + h + '%;background:' + (r.covered ? '#425be8' : '#dfe5ee') + '" title="' + r.d + (r.covered ? ' ' + w2won(r.rev) + '원' : ' · 일별 자료 없음') + '"></div></div>'
+        + '<div class="w2cap">' + lab + '</div></div>';
     }).join('') + '</div>';
 
     // 채널별 표
@@ -453,8 +455,10 @@
       + '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
 
     // 일별 표
+    var showRows = days > 14 ? a.dayRows.filter(function (r) { return r.covered; }) : a.dayRows;
+    var hiddenDays = a.dayRows.length - showRows.length;
     var dhead = '<tr><th>날짜</th><th>요일</th>' + CH.map(function (c) { return '<th>' + c.label + '</th>'; }).join('') + '<th>합계</th><th>주문</th><th>상태</th></tr>';
-    var dbody = a.dayRows.map(function (r) {
+    var dbody = showRows.map(function (r) {
       var cells = CH.map(function (c) { return '<td>' + (r.covered ? w2won(r.ch[c.key] || 0) : '—') + '</td>'; }).join('');
       var isToday = src.today && r.d === src.today;
       return '<tr' + (r.covered ? '' : ' class="w2empty"') + '><td class="w2name">' + r.d + '</td><td>' + dowOf(r.d) + '</td>' + cells
@@ -462,7 +466,10 @@
         + '<td>' + (!r.covered ? '<span class="w2pill none">자료 없음</span>' : (isToday ? '<span class="w2pill live">진행 중</span>' : '<span class="w2pill ok">집계</span>')) + '</td></tr>';
     }).join('');
     $('w2Daily').innerHTML = days <= 62
-      ? '<div class="section-title" style="margin:16px 0 8px"><h2 style="font-size:14px">일별 내역</h2><span>' + days + '일</span></div><table><thead>' + dhead + '</thead><tbody>' + dbody + '</tbody></table>'
+      ? '<div class="section-title" style="margin:16px 0 8px"><h2 style="font-size:14px">일별 내역</h2><span>'
+        + (hiddenDays > 0 ? '자료 있는 ' + showRows.length + '일만 표시 · 자료 없는 ' + hiddenDays + '일 제외' : days + '일') + '</span></div>'
+        + '<table><thead>' + dhead + '</thead><tbody>' + dbody + '</tbody></table>'
+        + (hiddenDays > 0 ? '<p class="w2hint">조회 기간 중 일별 자료가 없는 ' + hiddenDays + '일은 표로 만들지 않았습니다. 위 차트에서 회색 막대로도 확인할 수 있습니다.</p>' : '')
       : '<p class="w2hint">기간이 ' + days + '일이라 일별 내역은 생략했습니다(62일 이하에서 표시).</p>';
 
     $('w2RangeNote').textContent = W2.from + ' ~ ' + W2.to + ' · ' + days + '일';
