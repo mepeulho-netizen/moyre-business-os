@@ -475,7 +475,7 @@
         var cells = cols.map(function (c) { return '<td>' + (w.ch[c.key] ? '<b>' + won(w.ch[c.key]) + '</b>' : '—') + '</td>'; }).join('');
         var adsCell;
         if (opts.adInput) {
-          adsCell = '<td><input class="w5ad" type="number" min="0" step="1000" value="' + Math.round(w.ads) + '" data-id="' + esc2(String(w.recs[0].id)) + '" onchange="w5SalesSetAd(this)" aria-label="광고비"></td>';
+          adsCell = '<td><input class="w5ad" type="text" inputmode="numeric" value="' + comma(w.ads) + '" data-id="' + esc2(String(w.recs[0].id)) + '" onchange="w5SalesSetAd(this)" aria-label="광고비"></td>';
         } else {
           adsCell = '<td>' + won(w.ads) + '</td>';
         }
@@ -881,7 +881,7 @@
       var chFilter = W5S.channel;
       var rev = dt.rev + lt.rev, ads = dt.ads + lt.ads, co = dt.co + lt.co;
       $('w5sCards').innerHTML =
-        kpi('일별 집계 매출 (1~7일)', won(dt.rev), (src.min ? src.min + ' ~ ' + src.max : '—') + ' · 자료 ' + models.reduce(function (s, mo) { return s + mo.buckets.reduce(function (a, b) { return a + b.coveredDays; }, 0); }, 0) + '일', 'hl')
+        kpi('일별 집계 매출 (1~7일)', won(dt.rev), (models.length === 1 ? monthLabel(models[0].mk) : (src.min ? src.min + ' ~ ' + src.max : '—')) + ' · 자료 ' + models.reduce(function (s, mo) { return s + mo.buckets.reduce(function (a, b) { return a + b.coveredDays; }, 0); }, 0) + '일', 'hl')
         + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
         + kpi('광고비 (일별+원장)', won(ads), rev ? '매출 대비 ' + (ads / rev * 100).toFixed(1) + '% · ROAS ' + (ads ? (rev / ads).toFixed(2) + '배' : '—') : '—', '')
         + kpi('추정 공헌이익 (일별+원장)', won(co), rev ? '공헌이익률 ' + (co / rev * 100).toFixed(1) + '%' : '—', '');
@@ -902,7 +902,7 @@
   window.w5SalesSetAd = function (el) {
     if (!el) return;
     var id = el.getAttribute('data-id');
-    var v = Math.round(num(el.value));
+    var v = Math.round(Number(String(el.value).replace(/[^0-9.\-]/g, '')) || 0);
     if (v < 0) { alert('광고비는 0 이상의 숫자로 입력하세요.'); w5SalesRender(); return; }
     var rec = null;
     try { (state.records || []).forEach(function (r) { if (String(r.id) === String(id)) rec = r; }); } catch (e) { }
