@@ -512,7 +512,11 @@
       + '<th>매출 합계</th><th>주문</th><th>수수료</th><th>광고비</th><th>공헌이익</th>' + (del ? '<th>관리</th>' : '') + '</tr>';
     var body = '';
 
-    models.forEach(function (mo) {
+    // 표는 최신순: 최신 월이 맨 위, 그 안에서도 최신 주차(4주차)가 맨 위.
+    // (막대그래프는 시간 흐름대로 왼쪽→오른쪽이므로 chartHtml에서는 models를 그대로 쓴다)
+    var viewModels = models.slice().reverse();
+
+    viewModels.forEach(function (mo) {
       var d = mo.dailyTot, l = mo.ledTot;
       var head2 = '<b>' + mo.label + '</b>';
       var bits = [];
@@ -520,7 +524,7 @@
       bits.push(mo.ledgers.length ? '직접 입력 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' : '직접 입력 없음');
       body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
 
-      mo.buckets.forEach(function (b) {
+      mo.buckets.slice().reverse().forEach(function (b) {
         var has = b.hasDaily;
         var cells = cols.map(function (c) { return cell(b.ch[c.key] ? b.ch[c.key].rev : 0, has); }).join('');
         var totRev = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].rev : 0); }, 0);
@@ -553,6 +557,8 @@
         });
         ledRows = order.map(function (k) { return map[k]; });
       }
+
+      ledRows = ledRows.slice().reverse();          // 직접 입력 행도 최신 기준일이 위로
 
       ledRows.forEach(function (w) {
         if (chFilter && !w.ch[chFilter]) return;
@@ -884,8 +890,9 @@
   /* 주차별 광고비 입력 표 — 네이버 · 쿠팡 · 카페24 */
   function adsPanelHtml(models) {
     var rows = '';
-    models.forEach(function (mo) {
-      mo.buckets.forEach(function (b) {
+    // 광고비 입력 표도 최신 월·최신 주차가 맨 위
+    models.slice().reverse().forEach(function (mo) {
+      mo.buckets.slice().reverse().forEach(function (b) {
         var sum = 0, cells = '';
         ADCAT.forEach(function (a) {
           var v = adGet(mo.mk, b.idx, a.key);

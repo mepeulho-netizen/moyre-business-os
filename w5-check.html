@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MOYRE W5 검수 (임시) · 최신순 정렬</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px;background:#f4f6fa;color:#1b2637;font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+  .wrap{max-width:1500px;margin:0 auto}
+  .banner{background:#12203a;color:#fff;border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:13px;line-height:1.5}
+  .banner b{color:#ffd79a}
+  .section-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
+  .section-title h2{margin:0;font-size:21px;letter-spacing:-.02em}
+  .section-title h2 span{font-size:12px;color:#6d7c93;font-weight:700}
+  .section-title > span{font-size:12.5px;color:#5b6b82;font-weight:700}
+  .panel{background:#fff;border:1px solid #e1e7f1;border-radius:16px;padding:18px;margin-bottom:16px}
+  .seg{display:inline-flex;background:#eef2f9;border-radius:10px;padding:4px;gap:4px}
+  .seg button{border:0;background:transparent;color:#4a5b76;font-weight:800;font-size:12.5px;padding:8px 14px;border-radius:8px;cursor:pointer}
+  .seg button.active{background:#12203a;color:#fff}
+  .field{display:inline-flex;flex-direction:column;gap:5px;font-size:11.5px;font-weight:800;color:#5d6d86}
+  .field select,.field input{border:1px solid #d8e0ec;border-radius:9px;padding:8px 10px;font-size:13px;background:#fff;color:#1b2637;font-weight:700}
+  .btn{border:1px solid #d8e0ec;background:#fff;border-radius:9px;padding:8px 13px;font-size:12.5px;font-weight:800;color:#31425c;cursor:pointer}
+  .btn.primary{background:#12203a;border-color:#12203a;color:#fff}
+  .btn.xs{padding:6px 10px;font-size:11.5px}
+  .inlinebtns{display:flex;gap:6px;flex-wrap:wrap}
+  .miniNote{font-size:11.5px;color:#7b8aa3;font-weight:700}
+  .muted{color:#6d7c93;font-size:12.5px;line-height:1.6}
+  .w5side{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">검수용 임시 화면 · 라이브 <b>weekly-v5.js</b>를 그대로 불러와 렌더링합니다 (샘플 데이터 · 개인정보 없음) · 저장은 브라우저 localStorage로 흉내냅니다</div>
+
+  <div class="section-title"><h2>경영 대시보드 · 〈주차별 매출〉 패널</h2><span>최신 월(12월) → 최신 주차가 맨 위인지 확인</span></div>
+  <div id="dashboard"><p id="dataNotice" class="muted"></p></div>
+
+  <div class="section-title"><h2>매출·광고 실적 탭</h2><span>주차별 광고비 입력 + 구간별 실적 표 정렬 확인</span></div>
+  <div id="data"></div>
+
+  <div class="section-title"><h2>정렬 덤프</h2><span>표 첫 열 텍스트 순서</span></div>
+  <pre id="order" class="muted" style="background:#fff;border:1px solid #e1e7f1;border-radius:12px;padding:12px;white-space:pre-wrap"></pre>
+</div>
+
+<script>
+  /* 저장 상태 흉내 (실제 앱에서는 persist()가 부모로 state를 보내 서버에 저장) */
+  var KEY = 'moyre_w5_check_v2';
+  var state = {
+    settings: { channelFees: { '자사몰 일반': 3.5, '쿠팡': 11, '스마트스토어': 5.6 } },
+    records: []
+  };
+  window.persist = function () { };
+  window.renderDashboard = function () { };
+  window.renderWeekAuto = function () { };
+
+  (function () {
+    var days = ['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06','2026-12-07','2026-12-08'];
+    var chs = [
+      { ch: '자사몰 일반', base: 1180000, ord: 100, rate: 3.5 },
+      { ch: '쿠팡', base: 640000, ord: 250, rate: 11 },
+      { ch: '스마트스토어', base: 380000, ord: 150, rate: 5.6 }
+    ];
+    chs.forEach(function (c, ci) {
+      var daily = {};
+      days.forEach(function (d, i) {
+        var rev = Math.round(c.base * (0.82 + ((i * 7 + ci * 3) % 11) / 20));
+        daily[d] = { revenue: rev, orders: Math.round(c.ord * (0.8 + ((i + ci) % 5) / 14)), qty: Math.round(c.ord * 1.3) };
+      });
+      state.records.push({ id: 'auto-' + ci, channel: c.ch, autoSync: true, feeRate: c.rate, adSpend: ci === 0 ? 420000 : (ci === 1 ? 610000 : 180000), daily: daily, weekStart: '2026-11-30', weekEnd: '2026-12-06' });
+    });
+    var weeks = [
+      { period: '11월 1주차', date: '2026-11-03', k: 1 },
+      { period: '11월 2주차', date: '2026-11-10', k: 2 },
+      { period: '11월 3주차', date: '2026-11-17', k: 3 },
+      { period: '11월 4주차', date: '2026-11-25', k: 4 }
+    ];
+    weeks.forEach(function (w) {
+      chs.forEach(function (c, ci) {
+        var rev = Math.round(c.base * (6.2 + w.k * 0.25 + ci * 0.35));
+        state.records.push({
+          id: 'led-' + w.k + '-' + ci, period: w.period, date: w.date, channel: c.ch,
+          revenue: rev, adSpend: ci === 0 ? 380000 + w.k * 20000 : (ci === 1 ? 590000 : 160000),
+          orders: Math.round(c.ord * (6 + w.k * 0.3))
+        });
+      });
+    });
+  })();
+
+  /* 표 첫 열 순서 덤프 — 정렬 검수용 */
+  window.w5DumpOrder = function () {
+    var out = [];
+    function rows(sel, label) {
+      var t = document.querySelector(sel);
+      if (!t) return;
+      var list = [];
+      Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+        var td = tr.cells[0];
+        if (!td) return;
+        var txt = (td.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length > 40) txt = txt.slice(0, 40);
+        list.push(txt);
+      });
+      out.push('[' + label + '] ' + list.length + '행\n' + list.join('\n'));
+    }
+    rows('#w5Table table', '대시보드 주차별 매출');
+    rows('#w5sTable table', '매출·광고 실적 · 구간별 실적');
+    rows('#w5AdsPanel table', '주차별 광고비 직접 입력');
+    var el = document.getElementById('order');
+    if (el) el.textContent = out.join('\n\n');
+    return out;
+  };
+</script>
+<script src="./weekly-v5.js?v=8"></script>
+<script>setTimeout(function(){try{w5DumpOrder()}catch(e){}},900); setTimeout(function(){try{w5DumpOrder()}catch(e){}},2200);</script>
+</body>
+</html>
