@@ -135,7 +135,9 @@ function dashboardHtml(){
  const u=dashUnit();
  const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
  const inject='<script>(function(){var o=window.setAggUnit;window.setAggUnit=function(u){if(o)o(u);try{var s=document.getElementById("aggPeriod");if(s){var lb=s.closest("label")||s;if(u==="day"){s.disabled=true;lb.style.display="none"}else{lb.style.display=""}}}catch(e){}};'+deep+'})()<\/script>';
- return html.replace('</body>',inject+'</body>');
+ // 주차별 매출 v1 — 1~7일 고정(버전①) / 날짜 직접 지정(버전②). Apps Script 수정 없이 이 화면에서 주입한다.
+ const weekly2='<script src="https://mepeulho-netizen.github.io/moyre-business-os/weekly-fixed-v1.js?v=1"><\/script>';
+ return html.replace('</body>',weekly2+inject+'</body>');
 }
 function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
 function status(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffb0bd':'#aef1cb'}
