@@ -455,22 +455,45 @@
           + '<td><b>' + (has ? won(totCo) : '—') + '</b></td>' + (del ? '<td></td>' : '') + '</tr>';
       });
 
-      mo.ledgers.forEach(function (w) {
-        if (chFilter && w.ch !== chFilter) return;
-        var cells = cols.map(function (c) { return '<td>' + (c.key === w.ch ? '<b>' + won(w.rev) + '</b>' : '—') + '</td>'; }).join('');
-        var adsCell = opts.adInput
-          ? '<td><input class="w5ad" type="number" min="0" step="1000" value="' + Math.round(w.ads) + '" data-id="' + esc2(String(w.id)) + '" onchange="w5SalesSetAd(this)" aria-label="광고비"></td>'
-          : '<td>' + won(w.ads) + '</td>';
+      var ledRows;
+      if (opts.adInput) {
+        ledRows = mo.ledgers.map(function (w) { return { period: w.period, date: w.date, recs: [w], rev: w.rev, fee: w.fee, ads: w.ads, co: w.co, ord: w.orders, ch: (function () { var o = {}; o[w.ch] = w.rev; return o; })() }; });
+      } else {
+        var order = [], map = {};
+        mo.ledgers.forEach(function (w) {
+          var k = (w.period || '') + '|' + (w.date || '');
+          var g = map[k];
+          if (!g) { g = map[k] = { period: w.period, date: w.date, recs: [], rev: 0, fee: 0, ads: 0, co: 0, ord: 0, ch: {} }; order.push(k); }
+          g.recs.push(w); g.rev += w.rev; g.fee += w.fee; g.ads += w.ads; g.co += w.co; g.ord += w.orders;
+          g.ch[w.ch] = (g.ch[w.ch] || 0) + w.rev;
+        });
+        ledRows = order.map(function (k) { return map[k]; });
+      }
+
+      ledRows.forEach(function (w) {
+        if (chFilter && !w.ch[chFilter]) return;
+        var cells = cols.map(function (c) { return '<td>' + (w.ch[c.key] ? '<b>' + won(w.ch[c.key]) + '</b>' : '—') + '</td>'; }).join('');
+        var adsCell;
+        if (opts.adInput) {
+          adsCell = '<td><input class="w5ad" type="number" min="0" step="1000" value="' + Math.round(w.ads) + '" data-id="' + esc2(String(w.recs[0].id)) + '" onchange="w5SalesSetAd(this)" aria-label="광고비"></td>';
+        } else {
+          adsCell = '<td>' + won(w.ads) + '</td>';
+        }
+        var delBtn = '';
+        if (del) {
+          delBtn = w.recs.length === 1
+            ? '<td><button class="btn xs" type="button" style="background:#f3e7e7;color:#9b2c2c" onclick="w5SalesDel(\'' + esc2(String(w.recs[0].id)) + '\')">삭제</button></td>'
+            : '<td><span class="w5sub">' + w.recs.length + '행</span></td>';
+        }
         body += '<tr class="w5led">'
           + '<td><div class="w5lb">원장 기록 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계</span></td>'
           + '<td><span class="w5pill l">원장 기록</span></td>'
           + cells
           + '<td><b>' + won(w.rev) + '</b></td>'
-          + '<td>' + (w.orders ? comma(w.orders) + '건' : '—') + '</td>'
+          + '<td>' + (w.ord ? comma(w.ord) + '건' : '—') + '</td>'
           + '<td>' + won(w.fee) + '</td>'
           + adsCell
-          + '<td><b>' + won(w.co) + '</b></td>'
-          + (del ? '<td><button class="btn xs" type="button" style="background:#f3e7e7;color:#9b2c2c" onclick="w5SalesDel(\'' + esc2(String(w.id)) + '\')">삭제</button></td>' : '') + '</tr>';
+          + '<td><b>' + won(w.co) + '</b></td>' + delBtn + '</tr>';
       });
     });
 
@@ -498,7 +521,9 @@
     var max = 1;
     models.forEach(function (mo) {
       mo.buckets.forEach(function (b) { max = Math.max(max, b.tot.rev); });
-      mo.ledgers.forEach(function (w) { max = Math.max(max, w.rev); });
+      var g = {};
+      mo.ledgers.forEach(function (w) { g[w.period] = (g[w.period] || 0) + w.rev; });
+      Object.keys(g).forEach(function (k) { max = Math.max(max, g[k]); });
     });
     var html = '<div class="w5chart">';
     models.forEach(function (mo) {
@@ -516,12 +541,19 @@
             + '<div class="w5cb" style="height:' + h + '%" title="' + esc2(b.full) + ' · ' + won0(b.tot.rev) + '"></div></div>'
             + '<div class="w5cap">' + lab + '</div></div>';
         });
+        var lw = {}, lorder = [];
         mo.ledgers.forEach(function (w) {
-          var h = Math.max(2, Math.round(w.rev / max * 100));
-          var wk = (/(\d{1,2})\s*주차/.exec(w.period) || ['', ''])[1];
+          var g = lw[w.period];
+          if (!g) { g = lw[w.period] = { period: w.period, rev: 0, n: 0 }; lorder.push(w.period); }
+          g.rev += w.rev; g.n++;
+        });
+        lorder.forEach(function (p) {
+          var g = lw[p];
+          var h = Math.max(2, Math.round(g.rev / max * 100));
+          var wk = (/(\d{1,2})\s*주차/.exec(p) || ['', ''])[1];
           html += '<div class="w5col"><div class="w5box">'
-            + '<div class="w5top">' + manwon(w.rev) + '</div>'
-            + '<div class="w5cb led" style="height:' + h + '%" title="원장 기록 ' + esc2(w.period) + ' · ' + won0(w.rev) + '"></div></div>'
+            + '<div class="w5top">' + manwon(g.rev) + '</div>'
+            + '<div class="w5cb led" style="height:' + h + '%" title="원장 기록 ' + esc2(p) + ' · ' + won0(g.rev) + ' (' + g.n + '채널 합)"></div></div>'
             + '<div class="w5cap" style="color:#9a5b00">원장' + esc2(wk) + '주</div></div>';
         });
       }
@@ -529,6 +561,12 @@
     });
     html += '</div>';
     return html;
+  }
+
+  function ledPeriodCount(models) {
+    var seen = {};
+    models.forEach(function (mo) { mo.ledgers.forEach(function (w) { seen[mo.mk + '|' + w.period] = 1; }); });
+    return Object.keys(seen).length;
   }
 
   function kpi(l, v, s, cls) {
@@ -622,7 +660,7 @@
         return;
       }
 
-      $('w5MonthBar').style.display = '';
+      $('w5MonthBar').style.display = (W5.mode === 'month') ? '' : 'none';
       $('w5CustomBar').style.display = 'none';
 
       if (W5.mode === 'month') {
@@ -654,7 +692,7 @@
       models.forEach(function (mo) { mo.buckets.forEach(function (b) { covDays += b.coveredDays; }); });
 
       kpis = kpi('일별 집계 매출 (1~7일)', won(dt.rev), (src.min ? src.min + ' ~ ' + src.max : '—') + ' · 자료 ' + covDays + '일', 'hl')
-        + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 행 ' + models.reduce(function (s, mo) { return s + mo.ledgers.length; }, 0) + '건 · 주 단위 입력값 그대로', '')
+        + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
         + kpi((thisMk ? monthShort(thisMk) : '이번 달') + ' 1일~오늘 (' + src.today + ')', mtd.rev ? won(mtd.rev) : '—', mtd.rev ? comma(mtd.ord) + '건 · 일별 자료 기준' : '일별 자료 없음', '')
         + kpi('광고비 (일별+원장)', won(dt.ads + lt.ads), (dt.ads + lt.ads) && (dt.rev || lt.rev) ? '매출 대비 ' + ((dt.ads + lt.ads) / Math.max(1, dt.rev + lt.rev) * 100).toFixed(1) + '%' : '입력된 광고비 없음', '')
         + kpi('추정 공헌이익 (일별+원장)', won(dt.co + lt.co), (dt.rev || lt.rev) ? '공헌이익률 ' + ((dt.co + lt.co) / Math.max(1, dt.rev + lt.rev) * 100).toFixed(1) + '%' : '—', '');
@@ -835,16 +873,15 @@
       var models = W5S.month === 'all' ? all : all.filter(function (mo) { return mo.mk === W5S.month; });
       if (!models.length) models = all;
 
-      var dt = emptyAgg(), lt = emptyAgg(), cntLed = 0;
+      var dt = emptyAgg(), lt = emptyAgg();
       models.forEach(function (mo) {
         ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { dt[k] += mo.dailyTot[k]; lt[k] += mo.ledTot[k]; });
-        cntLed += mo.ledgers.length;
       });
       var chFilter = W5S.channel;
       var rev = dt.rev + lt.rev, ads = dt.ads + lt.ads, co = dt.co + lt.co;
       $('w5sCards').innerHTML =
         kpi('일별 집계 매출 (1~7일)', won(dt.rev), (src.min ? src.min + ' ~ ' + src.max : '—') + ' · 자료 ' + models.reduce(function (s, mo) { return s + mo.buckets.reduce(function (a, b) { return a + b.coveredDays; }, 0); }, 0) + '일', 'hl')
-        + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 행 ' + cntLed + '건 · 주 단위 입력값 그대로', '')
+        + kpi('원장 기록 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
         + kpi('광고비 (일별+원장)', won(ads), rev ? '매출 대비 ' + (ads / rev * 100).toFixed(1) + '% · ROAS ' + (ads ? (rev / ads).toFixed(2) + '배' : '—') : '—', '')
         + kpi('추정 공헌이익 (일별+원장)', won(co), rev ? '공헌이익률 ' + (co / rev * 100).toFixed(1) + '%' : '—', '');
 
