@@ -236,10 +236,10 @@
       '#weekly2Wrap .w2pill.live{background:#fff3e0;color:#a5670f}',
       '#weekly2Wrap .w2pill.none{background:#eef0f4;color:#7a8698}',
       '#weekly2Wrap .w2hint{font-size:11.5px;color:#6d7c93;line-height:1.7;margin:10px 0 0}',
-      '#weekly2Wrap .w2chart{display:flex;gap:10px;align-items:flex-end;height:150px;padding:6px 0 4px;border-bottom:1px solid #e9edf2;margin-bottom:6px}',
+      '#weekly2Wrap .w2chart{display:flex;gap:10px;align-items:flex-end;height:172px;padding:6px 0 4px;border-bottom:1px solid #e9edf2;margin-bottom:6px}',
       '#weekly2Wrap .w2col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;min-width:0}',
-      '#weekly2Wrap .w2bararea{height:100%;display:flex;align-items:flex-end;width:60%;max-width:70px}',
-      '#weekly2Wrap .w2bar{flex:1;min-height:2px;border-radius:6px 6px 0 0;background:#425be8}',
+      '#weekly2Wrap .w2bararea{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;width:60%;max-width:70px}',
+      '#weekly2Wrap .w2cb{flex:1;min-height:2px;border-radius:6px 6px 0 0;background:#425be8}',
       '#weekly2Wrap .w2cap{font-size:11px;color:#6d7c93;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}',
       '#weekly2Wrap .w2top{font-size:11.5px;font-weight:800;color:#33466a}',
       '#weekly2Wrap .w2ref{font-size:11.5px;color:#7b6a45;background:#fff8ec;border:1px solid #f6e3bd;border-radius:10px;padding:10px 13px;margin-top:10px;line-height:1.7}',
@@ -357,7 +357,7 @@
       var h = b.agg.coveredDays ? Math.max(2, Math.round(b.agg.tot.rev / max * 100)) : 0;
       var cap = b.from.slice(5, 7).replace(/^0/, '') + '/' + b.from.slice(8, 10).replace(/^0/, '') + '-' + b.to.slice(8, 10).replace(/^0/, '');
       return '<div class="w2col"><div class="w2top">' + (b.agg.coveredDays ? manwon(b.agg.tot.rev) : '—') + '</div>'
-        + '<div class="w2bararea"><div class="w2bar" style="height:' + h + '%;background:' + (b.agg.coveredDays ? '#425be8' : '#dfe5ee') + '" title="' + b.label + ' ' + w2won(b.agg.tot.rev) + '원"></div></div>'
+        + '<div class="w2bararea"><div class="w2cb" style="height:' + h + '%;background:' + (b.agg.coveredDays ? '#425be8' : '#dfe5ee') + '" title="' + b.label + ' ' + w2won(b.agg.tot.rev) + '원"></div></div>'
         + '<div class="w2cap">' + cap + '</div></div>';
     }).join('') + '</div>';
 
@@ -431,7 +431,7 @@
     $('w2Chart').innerHTML = '<div class="w2chart">' + a.dayRows.map(function (r) {
       var h = r.covered ? Math.max(2, Math.round(r.rev / max * 100)) : 0;
       return '<div class="w2col"><div class="w2top">' + (r.covered ? manwon(r.rev) : '—') + '</div>'
-        + '<div class="w2bararea"><div class="w2bar" style="height:' + h + '%;background:' + (r.covered ? '#425be8' : '#dfe5ee') + '" title="' + r.d + ' ' + w2won(r.rev) + '원"></div></div>'
+        + '<div class="w2bararea"><div class="w2cb" style="height:' + h + '%;background:' + (r.covered ? '#425be8' : '#dfe5ee') + '" title="' + r.d + ' ' + w2won(r.rev) + '원"></div></div>'
         + '<div class="w2cap">' + r.d.slice(5, 7).replace(/^0/, '') + '/' + r.d.slice(8, 10) + '</div></div>';
     }).join('') + '</div>';
 
