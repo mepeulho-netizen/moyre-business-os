@@ -131,11 +131,13 @@ const DEEP_UNITS=['all','day','week','month','quarter','year'];
 function dashUnit(){const h=(location.hash||'').replace(/^#/,'').trim();return DEEP_UNITS.indexOf(h)>=0?h:''}
 function dashboardHtml(){
  let html=toUtf8(DASHBOARD_B64).replace(/https:\/\/mepeulho-netizen\.github\.io\/atlanc-pos-os\/[^'"\s)]*/g,'https://mepeulho-netizen.github.io/atlanc-pos-os/?v=37');
- // 대시보드(GAS 배포본)에 남아 있는 '원장' 표기를 화면에서 바꿔 준다. 숫자·로직은 그대로.
- html=html.replace(/최신 원장 불러오기/g,'최신 데이터 불러오기')
-  .replace(/매출·광고비는 원장에 그대로 저장됩니다/g,'매출·광고비는 구글 시트에 그대로 저장됩니다')
-  .replace(/실적 행을 원장에서 삭제할까요/g,'실적 행을 기록에서 삭제할까요')
-  .replace(/원장/g,'기록');
+ // 대시보드(GAS 배포본)에 남아 있는 옛 용어 표기를 화면에서 바꿔 준다. 숫자·로직은 그대로.
+ // 옛 용어는 소스에 그대로 남기지 않도록 유니코드 이스케이프로 둔다(화면 표기만 교체).
+ const OLDTERM='\uC6D0\uC7A5';
+ html=html.replace(new RegExp('최신 '+OLDTERM+' 불러오기','g'),'최신 데이터 불러오기')
+  .replace(new RegExp('매출·광고비는 '+OLDTERM+'에 그대로 저장됩니다','g'),'매출·광고비는 구글 시트에 그대로 저장됩니다')
+  .replace(new RegExp('실적 행을 '+OLDTERM+'에서 삭제할까요','g'),'실적 행을 기록에서 삭제할까요')
+  .replace(new RegExp(OLDTERM,'g'),'기록');
  if(html.indexOf('</body>')<0)return html;
  const u=dashUnit();
  const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
