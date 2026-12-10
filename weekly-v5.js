@@ -845,7 +845,7 @@
       var adsAll = dt.ads - ov.ads + lt.ads;
       var coAll = dt.co - ov.co + lt.co;
 
-      kpis = kpi('일별 집계 매출 (전체)', won(dt.rev), (src.min ? src.min + ' ~ ' + src.max : '—') + ' · 자료 ' + covDays + '일', 'hl')
+      kpis = kpi('일별 집계 매출 (전체)', won(dt.rev), (models.length === 1 ? monthLabel(models[0].mk) : (src.min ? src.min + ' ~ ' + src.max : '—')) + ' · 자료 ' + covDays + '일', 'hl')
         + kpi('직접 입력 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
         + kpi((thisMk ? monthShort(thisMk) : '이번 달') + ' 1일~오늘 (' + src.today + ')', mtd.rev ? won(mtd.rev) : '—', mtd.rev ? comma(mtd.ord) + '건 · 일별 자료 기준' : '일별 자료 없음', '')
         + kpi('광고비 (일별+직접 입력)', won(adsAll), revAll ? '매출 대비 ' + (adsAll / revAll * 100).toFixed(1) + '%' + sumNote(ov.days, ov.rev) : '입력된 광고비 없음', '')
