@@ -143,7 +143,7 @@ function dashboardHtml(){
  const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
  const inject='<script>(function(){var o=window.setAggUnit;window.setAggUnit=function(u){if(o)o(u);try{var s=document.getElementById("aggPeriod");if(s){var lb=s.closest("label")||s;if(u==="day"){s.disabled=true;lb.style.display="none"}else{lb.style.display=""}}}catch(e){}};'+deep+'})()<\/script>';
  // 주차별 매출 v5 — 전체(9월~현재)/월별/날짜 직접 지정 + 매출·광고 실적 탭 1~7일 통일. Apps Script 수정 없이 이 화면에서 주입한다.
- const weekly2='<script src="https://mepeulho-netizen.github.io/moyre-business-os/weekly-v5.js?v=10"><\/script>';
+ const weekly2='<script src="https://mepeulho-netizen.github.io/moyre-business-os/weekly-v5.js?v=11"><\/script>';
  return html.replace('</body>',weekly2+inject+'</body>');
 }
 function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
