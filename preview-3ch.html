@@ -181,9 +181,9 @@ function renderChannels(d){
  const cafe=find('cafe24'),cp=find('coupang'),nv=find('naver');
 
  // 1) 큰 숫자 4개
- const sub=t=>'자사몰 '+man(t.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
+ const sub=()=>'자사몰 '+man(cafe.today&&cafe.today.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
  $('chCards').innerHTML=
-  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',sub(comb.today||{}),'hl')+
+  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',sub(),'hl')+
   card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>','자사몰 '+won(cafe.today&&cafe.today.orders)+' · 쿠팡 '+won(cp.today&&cp.today.orders)+' · 스마트스토어 '+won(nv.today&&nv.today.orders))+
   card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>','자사몰 '+man(cafe.d7.revenue)+' · 쿠팡 '+man(cp.d7.revenue)+' · 스마트스토어 '+man(nv.d7.revenue))+
   card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>','자사몰 '+won(cafe.d7.orders)+' · 쿠팡 '+won(cp.d7.orders)+' · 스마트스토어 '+won(nv.d7.orders));
