@@ -442,7 +442,15 @@ function marketCafe24Channel_(cafe, today) {
     return { key: 'cafe24', label: '자사몰', ok: false, reason: cafe ? '동기화 자료 없음' : '동기화 전', today: marketWin_(), yday: marketWin_(), d7: marketWin_(), daily: [], prodDays: {}, hourlyDays: {}, status: [], soldout: [], low: [] };
   }
   const daily = (cafe.daily || []).map(function (r) {
-    return { d: r.d, orders: marketNum_(r.orders), revenue: marketNum_(r.ordered), paid: marketNum_(r.paid), qty: marketNum_(r.items) };
+    // 자사몰 매출은 '취소·반품 제외' 기준 — Cafe24 일별 표의 취소·반품 몫을 뺀다(시간대 집계와 같은 기준).
+    const canceledOrders = marketNum_(r.canceledOrders), canceledItems = marketNum_(r.canceledItems), canceledOrdered = marketNum_(r.canceledOrdered);
+    return {
+      d: r.d,
+      orders: Math.max(0, marketNum_(r.orders) - canceledOrders),
+      revenue: Math.max(0, marketNum_(r.ordered) - canceledOrdered),
+      paid: marketNum_(r.paid),
+      qty: Math.max(0, marketNum_(r.items) - canceledItems)
+    };
   });
   const w = marketWindows_(daily, today);
   const st = cafe.stock || {};

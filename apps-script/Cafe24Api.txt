@@ -316,6 +316,13 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     if (day >= d30Str) {
       const dm = dayMap[day] || (dayMap[day] = { d: day, orders: 0, items: 0, ordered: 0, paid: 0, itemRevenue: 0 });
       dm.orders++; dm.items += qty; dm.ordered += amt.ordered; dm.paid += amt.paid; dm.itemRevenue += itemRev;
+      // 취소·반품 주문도 일별 표에는 남기되(주문 접수 이력), 얼마인지 따로 적어 둔다.
+      // 실시간 채널의 자사몰 매출은 이 값을 빼서 '취소·반품 제외' 기준으로 맞춘다.
+      if (refunded) {
+        dm.canceledOrders = (dm.canceledOrders || 0) + 1;
+        dm.canceledItems = (dm.canceledItems || 0) + qty;
+        dm.canceledOrdered = (dm.canceledOrdered || 0) + amt.ordered;
+      }
       sums.orders++; sums.ordered += amt.ordered; sums.paid += amt.paid; sums.itemRevenue += itemRev;
       sums.refund += refund;
       if (refunded) sums.canceled++;
