@@ -295,6 +295,7 @@ function cafe24BuildSnapshot_(orders, products, extra) {
   const productDaily = [];
   const statusMap = {};
   const dayMap = {};
+  const hourlyMap = {};   // 'YYYY-MM-DD' → 'HH' → { orders, revenue(주문금액), qty }  · 최근 8일, 취소·반품 제외
   const sums = { orders: 0, canceled: 0, ordered: 0, paid: 0, itemRevenue: 0, refund: 0 };
   const d7Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 6 * 86400000));
   const d8Str = cafe24Ymd_(new Date(cafe24Now_().getTime() - 7 * 86400000));
@@ -318,6 +319,16 @@ function cafe24BuildSnapshot_(orders, products, extra) {
       sums.orders++; sums.ordered += amt.ordered; sums.paid += amt.paid; sums.itemRevenue += itemRev;
       sums.refund += refund;
       if (refunded) sums.canceled++;
+    }
+
+    // 시간대별(최근 8일, 취소·반품 제외) — order_date 는 'YYYY-MM-DDTHH:MM:SS+09:00' (KST)
+    if (!refunded && day >= d8Str) {
+      const hh = String(o.order_date || '').slice(11, 13);
+      if (/^[0-9]{2}$/.test(hh)) {
+        const hd = hourlyMap[day] || (hourlyMap[day] = {});
+        const hb = hd[hh] || (hd[hh] = { orders: 0, revenue: 0, qty: 0 });
+        hb.orders++; hb.revenue += amt.ordered; hb.qty += qty;
+      }
     }
 
     let isG = false;
@@ -415,6 +426,7 @@ function cafe24BuildSnapshot_(orders, products, extra) {
     logistics: logistics,
     stock: { soldout: soldout, low: low, unmanaged: unmanaged, managedCount: soldout.length + low.length },
     orderCount: (orders || []).length,
+    hourlyDays: hourlyMap,
     daily: Object.keys(dayMap).sort().map(function (k) { return dayMap[k]; }),
     sums: sums,
     statusRaw: statusMap,

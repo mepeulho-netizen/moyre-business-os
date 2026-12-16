@@ -156,6 +156,62 @@ function marketProdBatches_(box) {
   return out;
 }
 
+/* ── 시간대별(00~23시 KST) ──────────────────────────────────
+ *  채널마다 모양이 달라서 hourlyDays = { 'YYYY-MM-DD': { 'HH': {orders, revenue, qty} } } 로 통일한다.
+ *  쿠팡 = 중계 서버 hourly_by_date, 스마트스토어 = 주문 items 의 payment_at(KST +09:00),
+ *  자사몰 = 카페24 스냅샷 hourlyDays. 매출 기준은 각 채널 일별 매출과 같다
+ *  (자사몰=주문금액, 쿠팡=결제금액(상품가+배송비), 스마트스토어=결제금액, 취소·반품 제외).
+ */
+function marketHourlyPush_(box, day, hour, orders, revenue, qty) {
+  const hh = String(hour === null || hour === undefined ? '' : hour).replace(/[^0-9]/g, '');
+  if (!day || hh.length !== 2) return;
+  const d = box[day] || (box[day] = {});
+  const row = d[hh] || (d[hh] = { orders: 0, revenue: 0, qty: 0 });
+  row.orders += marketNum_(orders);
+  row.revenue += marketNum_(revenue);
+  row.qty += marketNum_(qty);
+}
+
+// chans(3채널) 의 hourlyDays 를 오늘 / 어제 / 최근 7일(어제까지) 00~23시 배열로 합산
+function marketHourlyWindows_(chans, today) {
+  const t0 = new Date(today + 'T00:00:00+09:00').getTime();
+  const yday = marketYmd_(new Date(t0 - 86400000));
+  const from7 = marketYmd_(new Date(t0 - 7 * 86400000));
+  function emptyHours() {
+    const out = [];
+    for (let h = 0; h < 24; h++) out.push({ h: (h < 10 ? '0' : '') + h, orders: 0, revenue: 0, qty: 0, ch: {} });
+    return out;
+  }
+  function build(test) {
+    const hours = emptyHours();
+    const idx = {};
+    hours.forEach(function (e, i) { idx[e.h] = i; });
+    (chans || []).forEach(function (c) {
+      const hd = c.hourlyDays || {};
+      Object.keys(hd).forEach(function (d) {
+        if (!test(d)) return;
+        Object.keys(hd[d] || {}).forEach(function (h) {
+          const hh = ('0' + String(h).replace(/[^0-9]/g, '')).slice(-2);
+          const i = idx[hh];
+          if (i === undefined) return;
+          const r = hd[d][h] || {};
+          const e = hours[i];
+          const o = marketNum_(r.orders), rev = marketNum_(r.revenue), q = marketNum_(r.qty);
+          const ce = e.ch[c.key] || (e.ch[c.key] = { orders: 0, revenue: 0, qty: 0 });
+          ce.orders += o; ce.revenue += rev; ce.qty += q;
+          e.orders += o; e.revenue += rev; e.qty += q;
+        });
+      });
+    });
+    return hours;
+  }
+  return {
+    today: { date: today, hours: build(function (d) { return d === today; }) },
+    yday: { date: yday, hours: build(function (d) { return d === yday; }) },
+    d7: { from: from7, to: yday, days: 7, hours: build(function (d) { return d >= from7 && d <= yday; }) }
+  };
+}
+
 /* ── 1. 쿠팡 ────────────────────────────────────────────── */
 
 function marketFetchCoupang_(days) {
@@ -164,6 +220,15 @@ function marketFetchCoupang_(days) {
   const daily = Object.keys(byDate).sort().map(function (d) {
     const r = byDate[d] || {};
     return { d: d, orders: marketNum_(r.orders), revenue: marketNum_(r.total_amount), qty: marketNum_(r.qty) };
+  });
+  // 시간대별: 서버가 같은 수집 결과로 계산한 hourly_by_date 를 그대로 쓴다(추가 호출 없음)
+  const hourlyDays = {};
+  const hbd = orders.hourly_by_date || {};
+  Object.keys(hbd).forEach(function (d) {
+    Object.keys(hbd[d] || {}).forEach(function (h) {
+      const r = hbd[d][h] || {};
+      marketHourlyPush_(hourlyDays, d, h, r.orders, r.total_amount, r.qty);
+    });
   });
   // 품목별 수량: 서버가 같은 수집 결과로 계산한 products_by_date 를 그대로 쓴다(추가 호출 없음)
   const prodDayMap = {};
@@ -206,6 +271,7 @@ function marketFetchCoupang_(days) {
     syncedAtKst: marketKst_(new Date()),
     daily: daily, status: status, products: products,
     prodDays: marketProdBatches_(prodDayMap),
+    hourlyDays: hourlyDays,
     soldout: soldout, low: low,
     errors: (orders.errors || []).length ? ['쿠팡 주문 오류 ' + orders.errors.length + '건'] : []
   };
@@ -217,8 +283,11 @@ function marketFetchNaver_(days) {
   const orders = marketGet_('/naver/orders?days=' + days);
   const dayMap = {};
   const prodDayMap = {};
+  const hourMap = {};   // 'YYYY-MM-DD' → 'HH' → {orders, revenue, qty, orderIds}
   (orders.items || []).forEach(function (it) {
-    const d = String(it.payment_at || '').slice(0, 10);
+    // payment_at 은 네이버가 '2026-12-13T23:05:33.438+09:00' 형식(KST)으로 준다 → 앞 10자=날짜, 11~13자=시
+    const paidAt = String(it.payment_at || '');
+    const d = paidAt.slice(0, 10);
     if (!d) return;
     if (it.status === 'CANCELED' || it.status === 'RETURNED') return;
     const m = dayMap[d] || (dayMap[d] = { d: d, orders: 0, revenue: 0, qty: 0, orderIds: {} });
@@ -226,7 +295,25 @@ function marketFetchNaver_(days) {
     m.revenue += marketNum_(it.paid_amount);
     m.qty += marketNum_(it.qty);
     if (it.order_id) m.orderIds[it.order_id] = 1;
+    const hh = paidAt.slice(11, 13);
+    if (/^[0-9]{2}$/.test(hh)) {
+      const hd = hourMap[d] || (hourMap[d] = {});
+      const b = hd[hh] || (hd[hh] = { orders: 0, revenue: 0, qty: 0, orderIds: {} });
+      b.orders += 1;
+      b.revenue += marketNum_(it.paid_amount);
+      b.qty += marketNum_(it.qty);
+      if (it.order_id) b.orderIds[it.order_id] = 1;
+    }
     marketProdPush_(prodDayMap, d, String(it.product || '(이름없음)').trim(), it.qty, it.paid_amount);
+  });
+  // 주문 건수는 order_id 중복 제거(같은 주문의 상품주문이 여러 줄일 수 있다)
+  const hourlyDays = {};
+  Object.keys(hourMap).forEach(function (d) {
+    hourlyDays[d] = {};
+    Object.keys(hourMap[d]).forEach(function (h) {
+      const b = hourMap[d][h];
+      hourlyDays[d][h] = { orders: Object.keys(b.orderIds).length || b.orders, revenue: b.revenue, qty: b.qty };
+    });
   });
   const daily = Object.keys(dayMap).sort().map(function (d) {
     const m = dayMap[d];
@@ -260,6 +347,7 @@ function marketFetchNaver_(days) {
     syncedAtKst: marketKst_(new Date()),
     daily: daily, status: status, products: products,
     prodDays: marketProdBatches_(prodDayMap),
+    hourlyDays: hourlyDays,
     soldout: soldout, low: low,
     errors: (orders.errors || []).length ? ['네이버 주문 오류 ' + orders.errors.length + '건'] : []
   };
@@ -351,7 +439,7 @@ function marketLoad_() {
 
 function marketCafe24Channel_(cafe, today) {
   if (!cafe || !cafe.ok) {
-    return { key: 'cafe24', label: '자사몰', ok: false, reason: cafe ? '동기화 자료 없음' : '동기화 전', today: marketWin_(), yday: marketWin_(), d7: marketWin_(), daily: [], prodDays: {}, status: [], soldout: [], low: [] };
+    return { key: 'cafe24', label: '자사몰', ok: false, reason: cafe ? '동기화 자료 없음' : '동기화 전', today: marketWin_(), yday: marketWin_(), d7: marketWin_(), daily: [], prodDays: {}, hourlyDays: {}, status: [], soldout: [], low: [] };
   }
   const daily = (cafe.daily || []).map(function (r) {
     return { d: r.d, orders: marketNum_(r.orders), revenue: marketNum_(r.ordered), paid: marketNum_(r.paid), qty: marketNum_(r.items) };
@@ -362,10 +450,20 @@ function marketCafe24Channel_(cafe, today) {
   (cafe.productDaily || []).forEach(function (r) {
     marketProdPush_(prodBox, String(r.d || '').slice(0, 10), marketProdLabel_(r.name, r.option), r.qty, r.revenue);
   });
+  // 시간대별: 카페24 스냅샷 hourlyDays(최근 8일, 취소·반품 제외, 주문금액 기준)
+  const hourlyDays = {};
+  const chd = cafe.hourlyDays || {};
+  Object.keys(chd).forEach(function (d) {
+    Object.keys(chd[d] || {}).forEach(function (h) {
+      const r = chd[d][h] || {};
+      marketHourlyPush_(hourlyDays, d, h, r.orders, r.revenue, r.qty);
+    });
+  });
   return {
     key: 'cafe24', label: '자사몰', ok: true,
     today: w.today, yday: w.yday, d7: w.d7, daily: daily,
     prodDays: marketProdBatches_(prodBox),
+    hourlyDays: hourlyDays,
     syncedAtKst: cafe.syncedAtKst || '',
     status: (cafe.logistics || []).map(function (l) { return { code: l.code, label: l.label, count: marketNum_(l.count) }; }),
     products: (cafe.products || []).slice(0, 15).map(function (p) { return { name: p.name, option: p.option, qty: p.qty, revenue: p.revenue }; }),
@@ -405,6 +503,7 @@ function marketMerge_(cafe, market) {
     marketSyncedAtKst: (market && market.syncedAtKst) || '',
     channels: chans,
     combined: combined,
+    hourly: marketHourlyWindows_(chans, today),
     productLines: prod.lines,
     productGroups: prod.groups,
     errors: (market && market.errors) || [],
