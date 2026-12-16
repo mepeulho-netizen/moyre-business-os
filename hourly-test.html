@@ -1,11 +1,7 @@
-<!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOYRE Business OS</title>
-<meta name="theme-color" content="#12203a">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>시간대별 패널 검수</title>
 <style>
+
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#1b2637;font-family:system-ui,'Malgun Gothic',sans-serif}button{cursor:pointer;border:0;padding:10px 14px;background:#273b6b;color:white;border-radius:9px;font-weight:700}button:disabled{opacity:.5}.login{width:min(430px,calc(100vw - 32px));background:white;border-radius:20px;padding:36px;margin:10vh auto;box-shadow:0 13px 55px #16294a20}.brand{font-size:30px;letter-spacing:.15em;font-weight:900}.muted{color:#66758a;font-size:13px;line-height:1.7}label{font-size:13px;display:block;margin:16px 0 6px;font-weight:700}input{width:100%;border:1px solid #d7deeb;border-radius:9px;padding:12px;font-size:16px}#loginBtn{width:100%;margin-top:20px}.error{color:#b42949;font-size:13px}.ok{color:#aef1cb}.hidden{display:none!important}
 .head{background:#12203a;color:white;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;gap:12px;min-height:48px;font-size:12px;flex-wrap:wrap}.head button{background:#304568;font-size:11px;padding:8px 10px}.head .right{display:flex;gap:7px;flex-wrap:wrap}iframe{width:100%;height:calc(100vh - 100px);border:0;display:block}#message{padding:8px 12px;background:#ffeded;color:#922;display:none;font-size:12px}
 /* 상단 뷰 탭 */
@@ -93,24 +89,10 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
 .divider:before,.divider:after{content:'';flex:1;height:1px;background:#dbe3ef}
 @media(max-width:1400px){.chgrid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.card .v{font-size:32px}}
-</style></head>
-<body>
-<section class="login" id="loginPanel"><div class="brand">MOYRE</div><div class="muted">BUSINESS OPERATING SYSTEM · CLOUD<br>대표와 팀장은 동일한 운영 데이터를 사용합니다.</div><form id="loginForm"><label>아이디</label><input id="username" required autocomplete="username" placeholder="owner / taewon / manager"><label>비밀번호</label><input id="password" type="password" required autocomplete="current-password"><button type="submit" id="loginBtn">로그인</button></form><p id="error" class="error"></p><p class="muted">안전한 비밀번호로 로그인하세요. 저장된 급여·원가·재고는 두 계정 모두 조회할 수 있습니다.</p></section>
-<section id="appPanel" class="hidden">
- <div class="head"><div><strong>MOYRE CLOUD</strong> · <span id="role"></span>　<span id="status">연결 중...</span></div><div class="right"><button id="backupBtn">Drive 백업</button><button id="importBtn">기존 JSON 가져오기</button><input type="file" class="hidden" id="importFile" accept=".json,application/json"><button id="reloadBtn">최신 데이터 불러오기</button><button id="logoutBtn">로그아웃</button></div></div>
- <div class="views" id="viewTabs"><button id="tabDash" class="active">경영 대시보드</button><button id="tabCafe">실시간 채널</button></div>
- <div id="message"></div>
- <iframe title="MOYRE Business Dashboard" id="dashboard" sandbox="allow-scripts allow-forms allow-downloads allow-modals allow-top-navigation-by-user-activation"></iframe>
- <div id="cafeView" class="hidden"><div class="wrap">
-   <div class="syncbar">
-     <div><h2>실시간 채널 <span style="font-size:15px;color:#5b6b82;font-weight:800">자사몰 · 쿠팡 · 스마트스토어</span></h2>
-       <div class="when" id="cafeWhen">불러오는 중...</div>
-       <div class="basis">최근 7일 = 어제까지 7일 · 5분마다 자동 갱신 · 쿠팡·스마트스토어는 취소·반품 제외</div>
-     </div>
-     <div><button id="cafeSync">지금 동기화</button> <button id="cafeReload" style="background:#41577f">새로고침</button></div>
-   </div>
-   <div class="cards" id="chCards"></div>
-   <div class="panel" id="hourlyPanel">
+
+body{padding:14px}
+</style></head><body>
+<div class="wrap"><div class="panel" id="hourlyPanel">
      <h3>시간대별 통합 판매 <span class="pill" id="hourlyPill">-</span></h3>
      <div class="sub" id="hourlySub">3채널 합산 · 00시~23시(KST) · 취소·반품 제외</div>
      <div class="hctl">
@@ -121,253 +103,15 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
      <div class="hdetail" id="hourlyDetail"></div>
      <div class="hlegend"><span><i style="background:#7b61ff"></i>자사몰</span><span><i style="background:#e5542b"></i>쿠팡</span><span><i style="background:#03c75a"></i>스마트스토어</span><span style="color:#8b97ab">막대를 누르면 그 시간대 채널별 내역이 나옵니다</span></div>
    </div>
-   <div class="panel" id="ydayPanel">
-     <h3>전날(어제) 매출 <span class="pill" id="ydayPill">-</span></h3>
-     <div class="sub">어제(KST) 하루 · 3채널 합산 · 취소·반품 제외 · 자사몰=주문금액 / 쿠팡·스마트스토어=결제금액</div>
-     <div class="kpis" id="ydayKpis"></div>
-     <div class="scroll" id="ydayTable" style="margin-top:12px"></div>
    </div>
-   <div class="panel" id="prodPanel">
-     <h3>품목별 판매 수량 <span class="pill" id="prodRange">-</span></h3>
-     <div class="sub">3채널 합산 · 오늘 / 어제 / 최근 7일(어제까지) · 제품군은 상품명·옵션명 기준 자동 분류</div>
-     <div id="prodGroups" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"></div>
-     <div class="scroll" id="prodTable"></div>
-   </div>
-   <div class="chgrid" id="chCards3"></div>
-   <div class="panel" id="chTablePanel"><h3>3채널 한눈에</h3><div class="sub" id="chTableSub">오늘·최근 7일 매출과 주문, 채널별 상태</div><div class="scroll" id="chTable"></div></div>
-   <div class="divider">자사몰(카페24) 상세</div>
-   <div class="grid2">
-     <div class="panel"><h3>① 판매 채널</h3><div class="sub">태원빠 공구와 자사몰 일반 상품을 분리 (최근 30일, 취소 제외)</div><div class="scroll" id="cafeChannel"></div></div>
-     <div class="panel"><h3>② 결제·정산</h3><div class="sub">PG 실결제 · 네이버페이 포인트 · 무통장 입금전 구분 (최근 30일)</div><div class="scroll" id="cafePayment"></div></div>
-   </div>
-   <div class="grid2">
-     <div class="panel"><h3>③ 상품·옵션별 판매</h3><div class="sub">최근 30일 판매 수량·매출액·비중 순위</div><div class="scroll" id="cafeProducts"></div></div>
-     <div class="panel"><h3>④ 물류·재고</h3><div class="sub">진행 상태(최근 30일 주문 기준)와 재고 부족·품절</div><div id="cafeLogistics"></div></div>
-   </div>
- </div></div>
-</section>
 <script>
-const GAS_URL='https://script.google.com/macros/s/AKfycbzrhCJ_ICw6_8txxxkg59QR-jJs5X5EBPggIrOdu-TA7x9WvLe4hkDoa6676hHjeGOsnw/exec';
-let DASHBOARD_B64=null;
 const $=id=>document.getElementById(id);
-const run=async(fn,...args)=>{
- const res=await fetch(GAS_URL,{
-  method:'POST',
-  mode:'cors',
-  credentials:'omit',
-  headers:{'Content-Type':'text/plain;charset=utf-8'},
-  body:JSON.stringify({fn,args})
- });
- const json=await res.json();
- if(!json.ok)throw new Error(json.error||'서버 오류가 발생했습니다.');
- return json.result;
-};
-let auth=null,revision=0,busy=false,queued=null,conflicted=false;
-const DEEP_UNITS=['all','day','week','month','quarter','year'];
-function dashUnit(){const h=(location.hash||'').replace(/^#/,'').trim();return DEEP_UNITS.indexOf(h)>=0?h:''}
-function dashboardHtml(){
- let html=toUtf8(DASHBOARD_B64).replace(/https:\/\/mepeulho-netizen\.github\.io\/atlanc-pos-os\/[^'"\s)]*/g,'https://mepeulho-netizen.github.io/atlanc-pos-os/?v=37');
- // 대시보드(GAS 배포본)에 남아 있는 옛 용어 표기를 화면에서 바꿔 준다. 숫자·로직은 그대로.
- // 옛 용어는 소스에 그대로 남기지 않도록 유니코드 이스케이프로 둔다(화면 표기만 교체).
- const OLDTERM='\uC6D0\uC7A5';
- html=html.replace(new RegExp('최신 '+OLDTERM+' 불러오기','g'),'최신 데이터 불러오기')
-  .replace(new RegExp('매출·광고비는 '+OLDTERM+'에 그대로 저장됩니다','g'),'매출·광고비는 구글 시트에 그대로 저장됩니다')
-  .replace(new RegExp('실적 행을 '+OLDTERM+'에서 삭제할까요','g'),'실적 행을 기록에서 삭제할까요')
-  .replace(new RegExp(OLDTERM,'g'),'기록');
- if(html.indexOf('</body>')<0)return html;
- const u=dashUnit();
- const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
- const inject='<script>(function(){var o=window.setAggUnit;window.setAggUnit=function(u){if(o)o(u);try{var s=document.getElementById("aggPeriod");if(s){var lb=s.closest("label")||s;if(u==="day"){s.disabled=true;lb.style.display="none"}else{lb.style.display=""}}}catch(e){}};'+deep+'})()<\/script>';
- // 주차별 매출 v5 — 전체(9월~현재)/월별/날짜 직접 지정 + 매출·광고 실적 탭 1~7일 통일. Apps Script 수정 없이 이 화면에서 주입한다.
- const weekly2='<script src="https://mepeulho-netizen.github.io/moyre-business-os/weekly-v5.js?v=11"><\/script>';
- return html.replace('</body>',weekly2+inject+'</body>');
-}
-function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
-function status(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffb0bd':'#aef1cb'}
-function showError(err){const text=err?.message||String(err);$('message').style.display='block';$('message').textContent=text;status('오류 발생',true)}
-
-/* ── 뷰 탭 ─────────────────────────────────────────── */
-let currentView='dash';
-function showView(v){
- currentView=v;
- $('tabDash').classList.toggle('active',v==='dash');
- $('tabCafe').classList.toggle('active',v==='cafe');
- $('dashboard').classList.toggle('hidden',v!=='dash');
- $('cafeView').classList.toggle('hidden',v!=='cafe');
- if(v==='cafe')loadChannels();
-}
-$('tabDash').onclick=()=>showView('dash');
-$('tabCafe').onclick=()=>showView('cafe');
-
-/* ── 공통 포맷 ─────────────────────────────────────── */
 const won=n=>(n===null||n===undefined||isNaN(Number(n)))?'-':Math.round(Number(n)).toLocaleString('ko-KR');
-const pct=n=>(Number(n)||0).toFixed(1)+'%';
 const man=n=>{const v=Number(n)||0;return v>=100000000?(v/100000000).toFixed(2)+'억':(v>=10000?(v/10000).toFixed(0)+'만':won(v))};
-function card(k,v,s,cls){return '<div class="card '+(cls||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+(s||'')+'</div></div>'}
-
-/* ── 실시간 채널 (자사몰·쿠팡·스마트스토어) ───────────── */
-let cafeTimer=null;
-let chSnap=null;
-async function getChannels(force){
- if(!auth)throw new Error('로그인이 필요합니다.');
- if(chSnap&&!force)return chSnap;
- const d=await run('readChannelsRealtime',auth.token);
- chSnap=d;return d;
-}
-function setCafeWhen(s){$('cafeWhen').textContent=s}
-async function loadChannels(){
- if(!auth)return;
- setCafeWhen('3채널 데이터 불러오는 중... (최대 몇 초)');
- try{
-  const d=await run('readChannelsRealtime',auth.token);
-  renderChannels(d);
- }catch(e){
-  const m=e.message||String(e);
-  if(m.indexOf('허용되지 않은')>=0){
-   setCafeWhen('실시간 채널 배포 대기 중');
-   $('chCards').innerHTML='<div class="card" style="grid-column:1/-1"><div class="k">백엔드 v19 배포 대기 중</div><div class="s">배포가 끝나면 이 탭에서 3채널 실시간 자료가 보입니다.</div></div>';
-   return;
-  }
-  $('message').style.display='block';$('message').textContent='실시간 채널: '+m;setCafeWhen('불러오기 실패');
- }
-}
-async function syncChannels(){
- const btn=$('cafeSync');btn.disabled=true;const old=btn.textContent;btn.textContent='동기화 중... (최대 1분)';
- setCafeWhen('카페24·쿠팡·스마트스토어를 다시 읽는 중...');
- try{
-  const d=await run('syncChannelsNow',auth.token);
-  renderChannels(d);
-  if(d.syncErrors&&d.syncErrors.length){$('message').style.display='block';$('message').textContent='일부 채널 동기화 실패: '+d.syncErrors.join(' / ')}
- }catch(e){$('message').style.display='block';$('message').textContent='동기화 실패: '+(e.message||e)}
- finally{btn.disabled=false;btn.textContent=old}
-}
-$('cafeSync').onclick=syncChannels;
-$('cafeReload').onclick=loadChannels;
-
-function chColor(k){return k==='cafe24'?'#7b61ff':(k==='coupang'?'#e5542b':'#03c75a')}
-
-/* ── 날짜 유틸 ─────────────────────────────────────── */
-function shiftDate(iso,n){if(!iso)return '';const d=new Date(iso+'T00:00:00Z');if(isNaN(d.getTime()))return '';d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 function dlabel(iso){if(!iso)return '-';const p=String(iso).split('-');return (+p[1])+'/'+(+p[2])}
 function dowOf(iso){if(!iso)return '';const d=new Date(iso+'T00:00:00Z');return isNaN(d.getTime())?'':['일','월','화','수','목','금','토'][d.getUTCDay()]}
-function diffPct(cur,prev){if(!prev)return null;return (cur-prev)/prev*100}
-function diffTxt(v){if(v===null||v===undefined)return '—';return (v>=0?'+':'')+v.toFixed(1)+'%'}
-
-function renderChannels(d){
- if(d&&d.ok)chSnap=d;
- const today=d.today||'';
- const chans=d.channels||[];
- const comb=d.combined||{today:{},d7:{}};
- const mmdd=x=>x?x.slice(5,7).replace(/^0/,'')+'/'+x.slice(8,10):'';
- const find=k=>chans.filter(c=>c.key===k)[0]||{today:{},d7:{}};
- const cafe=find('cafe24'),cp=find('coupang'),nv=find('naver');
- // 한 채널이 동기화에 실패해 이전 자료로 버티는 중이면 화면에 분명히 표시한다(조용히 사라지지 않게).
- const staleList=chans.filter(c=>c.stale||c.degraded).map(c=>c.label);
-
- // 1) 큰 숫자 4개
- const sub=()=>'자사몰 '+man(cafe.today&&cafe.today.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
- $('chCards').innerHTML=
-  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',sub(),'hl')+
-  card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>','자사몰 '+won(cafe.today&&cafe.today.orders)+' · 쿠팡 '+won(cp.today&&cp.today.orders)+' · 스마트스토어 '+won(nv.today&&nv.today.orders))+
-  card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>','자사몰 '+man(cafe.d7.revenue)+' · 쿠팡 '+man(cp.d7.revenue)+' · 스마트스토어 '+man(nv.d7.revenue))+
-  card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>','자사몰 '+won(cafe.d7.orders)+' · 쿠팡 '+won(cp.d7.orders)+' · 스마트스토어 '+won(nv.d7.orders));
- setCafeWhen('기준일 '+today+' · 자사몰 동기화 '+(d.cafe24SyncedAtKst||'-')+' · 마켓 동기화 '+(d.marketSyncedAtKst||'-')+' (5분 자동)'+(staleList.length?' · ⚠ '+staleList.join('·')+' 자료 지연(마지막 정상 자료 유지)':''));
-
- // 2) 채널 카드 3개
- $('chCards3').innerHTML=chans.map(c=>{
-  const so=(c.soldout||[]),lo=(c.low||[]);
-  const st=(c.status||[]).filter(s=>Number(s.count)>0);
-  const stLabel=c.key==='cafe24'?'최근 30일 주문 상태':'최근 8일 주문 상태';
-  const d7=c.d7||{}, avg=Math.round((d7.revenue||0)/7), aov=d7.orders?Math.round(d7.revenue/d7.orders):0;
-  const tag=(so.length?'<span class="tag so">품절 '+so.length+'</span>':'')+(lo.length?'<span class="tag lo">재고부족 '+lo.length+'</span>':'')+(!so.length&&!lo.length?'<span class="tag ok">품절·부족 없음</span>':'');
-  const list=so.concat(lo).slice(0,4).map(x=>'<li>'+(x.label||'')+(x.stock!==undefined?' — 재고 '+won(x.stock):'')+'</li>').join('');
-  return '<div class="chcard '+c.key+'"><h4>'+c.label+'<span>'+((c.stale?'지연 · ':'')+(c.syncedAtKst||d.marketSyncedAtKst||''))+'</span></h4>'+
-   '<div class="chnums">'+
-    '<div class="chnum"><div class="l">오늘 매출</div><div class="v">'+won(c.today&&c.today.revenue)+'<small>원</small></div></div>'+
-    '<div class="chnum"><div class="l">오늘 주문</div><div class="v">'+won(c.today&&c.today.orders)+'<small>건</small></div></div>'+
-    '<div class="chnum"><div class="l">어제 매출</div><div class="v">'+won(c.yday&&c.yday.revenue)+'<small>원</small></div></div>'+
-    '<div class="chnum"><div class="l">어제 주문</div><div class="v">'+won(c.yday&&c.yday.orders)+'<small>건</small></div></div>'+
-    '<div class="chnum"><div class="l">최근 7일 매출</div><div class="v">'+won(c.d7&&c.d7.revenue)+'<small>원</small></div></div>'+
-    '<div class="chnum"><div class="l">최근 7일 주문</div><div class="v">'+won(c.d7&&c.d7.orders)+'<small>건</small></div></div>'+
-   '</div>'+
-   '<div class="chrow"><span>'+stLabel+'</span><span>'+st.map(s=>s.label+' '+won(s.count)).join(' · ')+'</span></div>'+
-   '<div class="chrow"><span>7일 하루평균 매출</span><span><b>'+won(avg)+'원</b></span></div>'+
-   '<div class="chrow"><span>7일 객단가</span><span><b>'+won(aov)+'원</b></span></div>'+
-   '<div class="stockline">'+tag+'</div>'+
-   (list?'<ul class="stocklist">'+list+'</ul>':'')+
-   '</div>';
- }).join('');
-
- // 2-1) 평가: 어제 + 품목
- renderYday(d, chans, comb);
- renderProducts(d);
- renderHourly();
-
- // 3) 3채널 표
- const rows=chans.map(c=>'<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
-  '<td><b>'+won(c.today&&c.today.revenue)+'</b></td><td>'+won(c.today&&c.today.orders)+'</td>'+
-  '<td><b>'+won(c.d7&&c.d7.revenue)+'</b></td><td>'+won(c.d7&&c.d7.orders)+'</td>'+
-  '<td>'+((c.soldout||[]).length?(c.soldout||[]).length+'건':'0')+'</td>'+
-  '<td>'+won(c.d7&&c.d7.revenue?Math.round((c.d7.revenue/Math.max(1,comb.d7.revenue))*1000)/10:0)+'%</td></tr>').join('');
- const shareRow='';
- $('chTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>오늘 매출</th><th>오늘 주문</th><th>최근 7일 매출</th><th>최근 7일 주문</th><th>품절</th><th>7일 비중</th></tr></thead><tbody>'+
-  rows+
-  '<tr class="total"><td>합계</td><td>'+won(comb.today.revenue)+'</td><td>'+won(comb.today.orders)+'</td><td>'+won(comb.d7.revenue)+'</td><td>'+won(comb.d7.orders)+'</td><td>-</td><td>100%</td></tr>'+
-  '</tbody></table><div class="basis">매출 기준: 자사몰=주문금액, 쿠팡=결제금액(상품가+배송비), 스마트스토어=결제금액. 취소·반품 제외.</div>';
-
- // 4) 자사몰 상세
- renderCafeDetail(d.cafe24);
-}
-
-function renderYday(d, chans, comb){
- const yd=(comb&&comb.yday)||{};
- const ydate=d.ydayDate||shiftDate(d.today,-1);
- const prevDate=shiftDate(ydate,-1);
- const pill=$('ydayPill'); if(pill)pill.textContent=dlabel(ydate)+' '+dowOf(ydate)+'요일';
- const rev=Number(yd.revenue)||0, ord=Number(yd.orders)||0, qty=Number(yd.qty)||0;
- const d7rev=Number(comb.d7&&comb.d7.revenue)||0;
- // 그제 매출(전일 대비)
- let prevRev=0;
- (chans||[]).forEach(c=>{(c.daily||[]).forEach(r=>{if(r.d===prevDate)prevRev+=Number(r.revenue)||0})});
- const dp=diffPct(rev,prevRev);
- const kpi=(l,v,s,color)=>'<div class="kpi"><div class="n" style="'+(color?'color:'+color:'')+'">'+v+'</div><div class="l">'+l+'</div><div style="font-size:12px;color:#7b8aa3;margin-top:2px">'+(s||'')+'</div></div>';
- $('ydayKpis').innerHTML=
-  kpi('어제 3채널 합산 매출',man(rev)+'원',won(rev),'#12203a')+
-  kpi('어제 주문',won(ord)+'건','판매수량 '+won(qty)+'개')+
-  kpi('그제('+dlabel(prevDate)+') 대비',diffTxt(dp),prevRev?won(prevRev)+' → '+won(rev):'그제 자료 없음',dp===null?'':(dp>=0?'#0a7a3f':'#c0392b'))+
-  kpi('7일 매출 중 비중',won(d7rev?Math.round(rev/Math.max(1,d7rev)*1000)/10:0)+'%','7일 합산 '+man(d7rev)+'원');
- const rows=(chans||[]).map(c=>{
-  const yv=(c.yday)||{orders:0,revenue:0,qty:0}, d7v=(c.d7)||{orders:0,revenue:0};
-  const pr=Number(d7rev)?Math.round(Number(yv.revenue||0)/Number(d7rev)*1000)/10:0;
-  return '<tr><td class="name"><span class="pill" style="background:'+chColor(c.key)+'22;color:'+chColor(c.key)+'">'+c.label+'</span></td>'+
-   '<td><b>'+won(yv.revenue)+'</b></td><td>'+won(yv.orders)+'건</td><td>'+won(yv.qty)+'개</td>'+
-   '<td>'+won(d7v.revenue)+'</td><td>'+won(pr)+'%</td></tr>';
- }).join('');
- $('ydayTable').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>어제 매출</th><th>어제 주문</th><th>어제 판매수량</th><th>최근 7일 매출</th><th>어제 ÷ 7일 합산</th></tr></thead><tbody>'+
-  rows+'<tr class="total"><td>합계</td><td>'+won(rev)+'</td><td>'+won(ord)+'건</td><td>'+won(qty)+'개</td><td>'+won(d7rev)+'</td><td>'+won(d7rev?Math.round(rev/d7rev*1000)/10:0)+'%</td></tr></tbody></table>'+
-  '<div class="basis">어제 = '+ydate+' ('+dowOf(ydate)+') KST 하루. 자사몰은 주문금액, 쿠팡·스마트스토어는 결제금액이며 취소·반품은 뺐습니다.</div>';
-}
-
-function renderProducts(d){
- const pr=$('prodRange'); if(pr)pr.textContent='오늘 '+dlabel(d.today)+' · 어제 '+dlabel(d.ydayDate||shiftDate(d.today,-1));
- const groups=d.productGroups||[], lines=(d.productLines||[]).filter(l=>((Number(l.qty7)||0)+(Number(l.qtyToday)||0)+(Number(l.qtyYday)||0))>0);
- const gk={cafe24:'#7b61ff',coupang:'#e5542b',naver:'#03c75a'};
- $('prodGroups').innerHTML=(groups||[]).map(g=>'<span class="pill" style="font-size:13px;padding:6px 12px">'+g.group+' · 오늘 <b>'+won(g.qtyToday)+'</b> / 어제 <b>'+won(g.qtyYday)+'</b> / 7일 <b>'+won(g.qty7)+'</b>개</span>').join('')||'<span class="basis">품목 자료가 없습니다.</span>';
- if(!lines.length){$('prodTable').innerHTML='<div class="empty">품목별 판매 자료가 아직 없습니다. [새로고침]을 눌러 보세요.</div>';return}
- const rows=lines.map(l=>{
-  const ch=l.ch||{};
-  const cell=k=>{const v=ch[k];return v?'<b>'+won(v.qty)+'</b><span style="color:#8b97ab;font-size:12px"> · '+man(v.rev)+'</span>':'-'};
-  return '<tr><td class="name">'+l.name+(l.group?' <span class="pill" style="font-size:11px">'+l.group+'</span>':'')+'</td>'+
-   '<td><b>'+won(l.qtyToday)+'</b></td><td><b>'+won(l.qtyYday)+'</b></td><td><b>'+won(l.qty7)+'</b></td>'+
-   '<td>'+cell('cafe24')+'</td><td>'+cell('coupang')+'</td><td>'+cell('naver')+'</td>'+
-   '<td><b>'+won(l.rev7)+'</b></td></tr>';
- }).join('');
- const tot=lines.reduce((a,l)=>({t:a.t+(l.qtyToday||0),y:a.y+(l.qtyYday||0),w:a.w+(l.qty7||0),r:a.r+(l.rev7||0)}),{t:0,y:0,w:0,r:0});
- $('prodTable').innerHTML='<table class="tb"><thead><tr><th>품목</th><th>오늘</th><th>어제</th><th>7일 수량</th><th>자사몰 7일</th><th>쿠팡 7일</th><th>스마트스토어 7일</th><th>7일 금액</th></tr></thead><tbody>'+
-  rows+'<tr class="total"><td>합계(상위 '+lines.length+'개)</td><td>'+won(tot.t)+'</td><td>'+won(tot.y)+'</td><td>'+won(tot.w)+'</td><td colspan="3">채널별 7일 수량</td><td>'+won(tot.r)+'</td></tr></tbody></table>'+
-  '<div class="basis">수량 = 실제 판매 개수(옵션 단위). 자사몰은 상품·옵션 단위, 쿠팡은 상품명 기준, 스마트스토어는 상품명 기준입니다. 취소·반품 제외.</div>';
-}
-
+function chColor(k){return k==='cafe24'?'#7b61ff':(k==='coupang'?'#e5542b':'#03c75a')}
+let chSnap=null;
 /* ── 시간대별 통합 판매 (00~23시 KST) ─────────────────── */
 const HOURLY_CH=[['cafe24','자사몰'],['coupang','쿠팡'],['naver','스마트스토어']];
 let hourlyPeriod='today',hourlyMetric='revenue',hourlySel=null;
@@ -422,170 +166,27 @@ function bindHourly(){
  if(chart)chart.onclick=e=>{const c=e.target.closest('.hcol');if(!c)return;hourlySel=c.dataset.h;renderHourly()};
 }
 bindHourly();
-
-function renderCafeDetail(s){
- if(!s||!s.ok){
-  $('cafeChannel').innerHTML='<div class="empty">카페24 동기화 자료가 아직 없습니다.</div>';
-  $('cafePayment').innerHTML='';$('cafeProducts').innerHTML='';$('cafeLogistics').innerHTML='';
-  return;
- }
- const w=s.windows||{},d30=w.d30||{};
- const ch=s.channel||[];
- const ct=ch.reduce((a,c)=>({orders:a.orders+c.orders,items:a.items+c.items,ordered:a.ordered+c.ordered,actual:a.actual+c.actual}),{orders:0,items:0,ordered:0,actual:0});
- $('cafeChannel').innerHTML='<table class="tb"><thead><tr><th>채널</th><th>주문</th><th>수량</th><th>주문금액</th><th>실결제</th><th>비중</th></tr></thead><tbody>'+
-  ch.map(c=>'<tr><td class="name"><span class="pill '+(c.key==='gonggu'?'gg':'nm')+'">'+c.label+'</span><div class="bar"><i style="width:'+Math.min(100,c.share||0)+'%;background:'+(c.key==='gonggu'?'#f2994a':'#2f6bff')+'"></i></div></td><td>'+won(c.orders)+'건</td><td>'+won(c.items)+'개</td><td>'+won(c.ordered)+'</td><td><b>'+won(c.actual)+'</b></td><td>'+pct(c.share)+'</td></tr>').join('')+
-  '<tr class="total"><td>합계</td><td>'+won(ct.orders)+'건</td><td>'+won(ct.items)+'개</td><td>'+won(ct.ordered)+'</td><td>'+won(ct.actual)+'</td><td>100%</td></tr></tbody></table>';
- const pay=s.payment||[];
- $('cafePayment').innerHTML='<table class="tb"><thead><tr><th>결제수단</th><th>건수</th><th>주문금액</th><th>결제금액</th><th>실결제</th><th>포인트</th></tr></thead><tbody>'+
-  (pay.length?pay.map(p=>'<tr><td class="name">'+p.label+(p.note?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.note+'</div>':'')+'</td><td>'+won(p.orders)+'</td><td>'+won(p.ordered)+'</td><td>'+won(p.paid)+'</td><td><b>'+won(p.actual)+'</b></td><td style="color:#8a6d00">'+won(p.points)+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">자료 없음</td></tr>')+
-  '</tbody></table><div class="sub" style="margin-top:8px">＊ 포인트 = 결제금액 − 실결제. 네이버페이 포인트·머니로 결제된 금액은 네이버페이센터에서 정산됩니다.</div>';
- const pr=s.products||[];
- $('cafeProducts').innerHTML='<table class="tb left2"><thead><tr><th>순위</th><th>상품 / 옵션</th><th>수량</th><th>매출액</th><th>비중</th></tr></thead><tbody>'+
-  (pr.length?pr.map((p,i)=>'<tr><td>'+(i+1)+'</td><td class="name">'+p.name+(p.option&&p.option!=='기본'?'<div style="font-size:12px;color:#7b8aa3;font-weight:600">'+p.option+'</div>':'')+'</td><td>'+won(p.qty)+'개</td><td><b>'+won(p.revenue)+'</b></td><td>'+pct(p.share)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">자료 없음</td></tr>')+
-  '</tbody></table>';
- const lg=s.logistics||[];const st=s.stock||{};
- $('cafeLogistics').innerHTML='<div class="kpis">'+lg.map(l=>'<div class="kpi"><div class="n">'+won(l.count)+'</div><div class="l">'+l.label+'</div></div>').join('')+'</div>'+
-  '<table class="tb left2" style="margin-top:12px"><thead><tr><th>재고 상태</th><th>품목</th><th>재고</th></tr></thead><tbody>'+
-   ((st.soldout||[]).length?(st.soldout||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#ffe3e3;color:#a40000">품절</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
-   ((st.low||[]).length?(st.low||[]).map(v=>'<tr><td class="name"><span class="pill" style="background:#fff4d6;color:#8a6d00">부족</span></td><td class="name">'+v.label+'</td><td>'+won(v.stock)+'</td></tr>').join(''):'')+
-   (!(st.soldout||[]).length&&!(st.low||[]).length?'<tr><td colspan="3" class="empty">재고 부족·품절 없음</td></tr>':'')+
-  '</tbody></table>'+
-  ((st.unmanaged||[]).length?'<div class="sub" style="margin-top:8px">＊ 재고관리 미사용 품목 '+st.unmanaged.length+'개: '+st.unmanaged.slice(0,4).join(', ')+(st.unmanaged.length>4?' 외':'')+'</div>':'');
+/* ── 가짜 데이터(검수용) ── */
+var W=[3,2,1,1,1,2,4,7,11,14,16,19,15,16,18,17,15,16,19,23,26,24,17,8];
+function hours24(){var a=[];for(var i=0;i<24;i++){a.push({h:(i<10?'0':'')+i,orders:0,revenue:0,qty:0,ch:{}});}return a;}
+function fill(hours,key,total,orders){
+ var sum=W.reduce(function(a,b){return a+b;},0),acc=0,oa=0;
+ hours.forEach(function(e,i){
+  var last=i===23;
+  var v=last?Math.max(0,total-acc):Math.round(total*(W[i]/sum)/100)*100;
+  var o=last?Math.max(0,orders-oa):Math.round(orders*(W[i]/sum));
+  acc+=v;oa+=o;
+  var c=e.ch[key]||(e.ch[key]={orders:0,revenue:0,qty:0});
+  c.revenue+=v;c.orders+=o;c.qty+=o;e.revenue+=v;e.orders+=o;e.qty+=o;
+ });
 }
-
-/* ── 로그인 ────────────────────────────────────────── */
-$('loginForm').onsubmit=async e=>{
- e.preventDefault();$('loginBtn').disabled=true;$('error').textContent='';
- try{auth=await run('login',$('username').value.trim(),$('password').value);$('password').value='';$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('role').textContent=auth.user==='owner'?'대표자':(auth.user==='taewon'?'오너(태원)':'팀장');$('cafeSync').classList.toggle('hidden',auth.user!=='owner');await load();}
- catch(err){$('error').textContent=err?.message||String(err);auth=null;}finally{$('loginBtn').disabled=false}
-};
-async function load(){
- if(!auth)return;
- status('클라우드 데이터 불러오는 중...');$('message').style.display='none';
- try{
-  const [result,b64]=await Promise.all([
-   run('readData',auth.token),
-   DASHBOARD_B64?Promise.resolve(DASHBOARD_B64):run('embeddedDashboard')
-  ]);
-  DASHBOARD_B64=b64;
-  revision=result.revision;conflicted=false;queued=null;
-  const iframe=$('dashboard');
-  iframe.onload=()=>{iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');status('클라우드 연결됨 · 버전 '+revision)};
-  iframe.srcdoc=dashboardHtml();
-  const deep=dashUnit()?'':(location.hash||'').replace('#','');
-  if(deep)setTimeout(()=>{try{iframe.contentWindow.postMessage({moyre:1,action:'tab',tab:deep},'*')}catch(_){ }},900);
-  if(cafeTimer===null)cafeTimer=setInterval(()=>{if(currentView==='cafe')loadChannels();else refreshLedgerIfChanged()},120000);
- }catch(err){showError(err)}
-}
-window.addEventListener('message',e=>{
- if(!auth||e.source!==$('dashboard').contentWindow||e.data?.moyre!==1)return;
- if(e.data.action==='save'){
-  if(conflicted){status('충돌로 저장 중단',true);return}
-  queued=e.data.payload;flush();
- }
- if(e.data.action==='reload'){load();return}
- if(e.data.action==='sync'){
-  if(auth.user!=='owner'){alert('동기화는 오너 계정만 실행할 수 있습니다.');return}
-  syncChannels().then(()=>load()).catch(()=>{});return;
- }
- if(e.data.action==='needChannels'){
-  getChannels(true)
-   .then(d=>{$('dashboard').contentWindow.postMessage({moyre:1,action:'channels',payload:d},'*')})
-   .catch(err=>{$('dashboard').contentWindow.postMessage({moyre:1,action:'channelsError',message:(err&&err.message)||String(err)},'*')});
-  return;
- }
-});
-/* 주간 자동 연동: 다른 화면/탭에서 기록이 갱신되면 조용히 다시 불러온다(입력 중이면 건너뜀) */
-async function refreshLedgerIfChanged(){
- if(!auth||busy||queued!==null||conflicted)return;
- try{
-  const iframe=$('dashboard');
-  if(!document.hidden){
-   try{const doc=iframe.contentDocument;const el=doc&&doc.activeElement;if(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))return;}catch(_){}
-  }
-  const result=await run('readData',auth.token);
-  if(Number(result.revision)===Number(revision))return;
-  revision=result.revision;
-  iframe.contentWindow.postMessage({moyre:1,action:'init',payload:result.data,user:auth.user},'*');
-  status('✓ 주간 자동 연동 반영 · 버전 '+revision);
- }catch(err){}
-}
-async function flush(){
- if(busy||!auth||queued===null||conflicted)return;
- busy=true;const snapshot=queued;queued=null;status('서버에 저장 중...');
- try{
-  const result=await run('saveData',auth.token,revision,snapshot);
-  if(result.conflict){conflicted=true;queued=null;status('동시 편집 충돌! 저장 중단',true);$('message').style.display='block';$('message').textContent='다른 사용자가 먼저 저장했습니다. 현재 입력은 저장되지 않았습니다. 변경 내용을 따로 기록하고 [최신 데이터 불러오기]를 눌러주세요.'}
-  else{revision=result.revision;status('✓ 저장 완료 · 버전 '+revision)}
- }catch(err){conflicted=true;queued=null;showError(err);$('message').textContent='저장에 실패했습니다. 현재 입력이 서버에 보존되지 않았습니다. 원인: '+(err.message||String(err))}
- finally{busy=false;if(queued!==null&&!conflicted)flush()}
-}
-$('reloadBtn').onclick=async()=>{if(busy){alert('저장 완료 후 다시 시도해주세요.');return}if(!confirm('서버 최신 데이터로 다시 불러옵니다. 저장 실패한 입력은 사라질 수 있습니다. 계속할까요?'))return;await load()};
-$('backupBtn').onclick=async()=>{try{status('Drive 백업 중...');alert(await run('backupNow',auth.token));status('Drive 백업 완료')}catch(err){showError(err)}};
-$('logoutBtn').onclick=async()=>{if(busy||queued!==null){alert('저장이 완료된 후 로그아웃해주세요.');return}try{await run('logout',auth.token)}finally{location.reload()}};
-$('importBtn').onclick=()=>$('importFile').click();
-$('importFile').onchange=async e=>{
- const file=e.target.files?.[0];if(!file)return;
- try{
-  const original=JSON.parse(await file.text());
-  const data=original.data||original.state||original;
-  if(!Array.isArray(data.records)||!Array.isArray(data.skus)||!data.settings||!data.costs)throw Error('올바른 MOYRE v1.4 백업 JSON이 아닙니다.');
-  if(!confirm('주의: 이 JSON으로 현재 클라우드 데이터를 모두 교체합니다. 진행 전에 Drive 백업을 받았나요?'))return;
-  const result=await run('saveData',auth.token,revision,data);
-  if(result.conflict)throw Error('다른 사용자의 변경과 충돌했습니다. 최신 데이터를 먼저 불러오세요.');
-  revision=result.revision;await load();alert('백업 데이터를 클라우드에 복원했습니다.');
- }catch(err){alert('JSON 복원 실패: '+(err.message||err))}finally{e.target.value=''}
-};
-</script><script>
-/* 검수용 임시 페이지 — 시간대별 패널 레이아웃 확인용 가짜 데이터 (실데이터 아님) */
-(function(){
- var W=[3,2,1,1,1,2,4,7,11,14,16,19,15,16,18,17,15,16,19,23,26,24,17,8]; // 시간대 가중치
- function hours24(){var a=[];for(var i=0;i<24;i++){a.push({h:(i<10?'0':'')+i,orders:0,revenue:0,qty:0,ch:{}});}return a;}
- function fill(hours,key,total,orders,scale){
-  var sum=W.reduce(function(a,b){return a+b;},0),acc=0,oa=0;
-  hours.forEach(function(e,i){
-   var last=i===23;
-   var v=last?Math.max(0,total-acc):Math.round(total*(W[i]/sum)*scale/100)*100;
-   var o=last?Math.max(0,orders-oa):Math.round(orders*(W[i]/sum)*scale);
-   acc+=v;oa+=o;
-   var c=e.ch[key]||(e.ch[key]={orders:0,revenue:0,qty:0});
-   c.revenue+=v;c.orders+=o;c.qty+=o;e.revenue+=v;e.orders+=o;e.qty+=o;
-  });
- }
- function mk(label,target,mul){
-  var h=hours24();
-  fill(h,'cafe24',Math.round(target.cafe*mul),Math.round(target.cafeOrders*mul),1);
-  fill(h,'coupang',Math.round(target.cp*mul),Math.round(target.cpOrders*mul),1);
-  fill(h,'naver',Math.round(target.nv*mul),Math.round(target.nvOrders*mul),1);
-  return h;
- }
- var T={cafe:0,cafeOrders:0,cp:181600,cpOrders:8,nv:141600,nvOrders:8};
- var Y={cafe:220200,cafeOrders:9,cp:565610,cpOrders:22,nv:586600,nvOrders:34};
- var D={cafe:998000,cafeOrders:39,cp:4003840,cpOrders:150,nv:3523490,nvOrders:171};
- var chans=[
-  {key:'cafe24',label:'자사몰',ok:true,today:{orders:0,revenue:0,qty:0},yday:{orders:9,revenue:220200,qty:10},d7:{orders:39,revenue:998000,qty:40},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'coupang',label:'쿠팡',ok:true,today:{orders:8,revenue:181600,qty:8},yday:{orders:22,revenue:565610,qty:22},d7:{orders:150,revenue:4003840,qty:150},daily:[],status:[],soldout:[{label:'올데이 텍스처라이저 / 150ml',stock:0}],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'naver',label:'스마트스토어',ok:true,today:{orders:8,revenue:141600,qty:8},yday:{orders:34,revenue:586600,qty:34},d7:{orders:171,revenue:3523490,qty:188},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'}
- ];
- var snap={ok:true,today:'2026-12-16',ydayDate:'2026-12-15',d7From:'2026-12-09',cafe24SyncedAtKst:'12-16 09:12',marketSyncedAtKst:'12-16 09:12',
-  channels:chans,
-  combined:{today:{orders:16,revenue:323200,qty:16},yday:{orders:65,revenue:1372410,qty:66},d7:{orders:360,revenue:8525330,qty:378}},
-  hourly:{today:{date:'2026-12-16',hours:mk('t',T,1)},yday:{date:'2026-12-15',hours:mk('y',Y,1)},d7:{from:'2026-12-09',to:'2026-12-15',days:7,hours:mk('d',D,1)}},
-  productGroups:[{group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380}],
-  productLines:[{name:'올데이 텍스처라이저',group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380,rev7:8210000,ch:{coupang:{qty:201,rev:4560000},naver:{qty:147,rev:3200000},cafe24:{qty:32,rev:450000}}}],
-  cafe24:null,errors:[]};
- document.getElementById('loginPanel').classList.add('hidden');
- document.getElementById('appPanel').classList.remove('hidden');
- document.getElementById('dashboard').classList.add('hidden');
- document.getElementById('cafeView').classList.remove('hidden');
- document.getElementById('tabCafe').classList.add('active');
- document.getElementById('tabDash').classList.remove('active');
- document.getElementById('role').textContent='검수용(가짜 데이터)';
- renderChannels(snap);
- var q=new URLSearchParams(location.search);
- if(q.get('p')){hourlyPeriod=q.get('p');hourlySel=null;}
- if(q.get('m')){hourlyMetric=q.get('m');}
- renderHourly();
-})();
-</script>
-</body></html>
+function mk(t){var h=hours24();fill(h,'cafe24',t.c,t.cq);fill(h,'coupang',t.p,t.pq);fill(h,'naver',t.n,t.nq);return h;}
+var T={c:0,cq:0,p:181600,pq:8,n:141600,nq:8};
+var Y={c:220200,cq:9,p:565610,pq:22,n:586600,nq:34};
+var D={c:998000,cq:39,p:4003840,pq:150,n:3523490,nq:171};
+chSnap={hourly:{today:{date:'2026-12-16',hours:mk(T)},yday:{date:'2026-12-15',hours:mk(Y)},d7:{from:'2026-12-09',to:'2026-12-15',days:7,hours:mk(D)}}};
+var q=new URLSearchParams(location.search);
+if(q.get('p'))hourlyPeriod=q.get('p');
+if(q.get('m'))hourlyMetric=q.get('m');
+renderHourly();
+</script></body></html>
