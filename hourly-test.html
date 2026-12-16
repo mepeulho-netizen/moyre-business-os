@@ -174,172 +174,13 @@ function dashboardHtml(){
   .replace(new RegExp('매출·광고비는 '+OLDTERM+'에 그대로 저장됩니다','g'),'매출·광고비는 구글 시트에 그대로 저장됩니다')
   .replace(new RegExp('실적 행을 '+OLDTERM+'에서 삭제할까요','g'),'실적 행을 기록에서 삭제할까요')
   .replace(new RegExp(OLDTERM,'g'),'기록');
- if(html.indexOf('
-<script>
-/* 검수용 임시 페이지 — 시간대별 패널 레이아웃 확인용 가짜 데이터 (실데이터 아님) */
-(function(){
- var W=[3,2,1,1,1,2,4,7,11,14,16,19,15,16,18,17,15,16,19,23,26,24,17,8]; // 시간대 가중치
- function hours24(){var a=[];for(var i=0;i<24;i++){a.push({h:(i<10?'0':'')+i,orders:0,revenue:0,qty:0,ch:{}});}return a;}
- function fill(hours,key,total,orders,scale){
-  var sum=W.reduce(function(a,b){return a+b;},0),acc=0,oa=0;
-  hours.forEach(function(e,i){
-   var last=i===23;
-   var v=last?Math.max(0,total-acc):Math.round(total*(W[i]/sum)*scale/100)*100;
-   var o=last?Math.max(0,orders-oa):Math.round(orders*(W[i]/sum)*scale);
-   acc+=v;oa+=o;
-   var c=e.ch[key]||(e.ch[key]={orders:0,revenue:0,qty:0});
-   c.revenue+=v;c.orders+=o;c.qty+=o;e.revenue+=v;e.orders+=o;e.qty+=o;
-  });
- }
- function mk(label,target,mul){
-  var h=hours24();
-  fill(h,'cafe24',Math.round(target.cafe*mul),Math.round(target.cafeOrders*mul),1);
-  fill(h,'coupang',Math.round(target.cp*mul),Math.round(target.cpOrders*mul),1);
-  fill(h,'naver',Math.round(target.nv*mul),Math.round(target.nvOrders*mul),1);
-  return h;
- }
- var T={cafe:0,cafeOrders:0,cp:181600,cpOrders:8,nv:141600,nvOrders:8};
- var Y={cafe:220200,cafeOrders:9,cp:565610,cpOrders:22,nv:586600,nvOrders:34};
- var D={cafe:998000,cafeOrders:39,cp:4003840,cpOrders:150,nv:3523490,nvOrders:171};
- var chans=[
-  {key:'cafe24',label:'자사몰',ok:true,today:{orders:0,revenue:0,qty:0},yday:{orders:9,revenue:220200,qty:10},d7:{orders:39,revenue:998000,qty:40},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'coupang',label:'쿠팡',ok:true,today:{orders:8,revenue:181600,qty:8},yday:{orders:22,revenue:565610,qty:22},d7:{orders:150,revenue:4003840,qty:150},daily:[],status:[],soldout:[{label:'올데이 텍스처라이저 / 150ml',stock:0}],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'naver',label:'스마트스토어',ok:true,today:{orders:8,revenue:141600,qty:8},yday:{orders:34,revenue:586600,qty:34},d7:{orders:171,revenue:3523490,qty:188},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'}
- ];
- var snap={ok:true,today:'2026-12-16',ydayDate:'2026-12-15',d7From:'2026-12-09',cafe24SyncedAtKst:'12-16 09:12',marketSyncedAtKst:'12-16 09:12',
-  channels:chans,
-  combined:{today:{orders:16,revenue:323200,qty:16},yday:{orders:65,revenue:1372410,qty:66},d7:{orders:360,revenue:8525330,qty:378}},
-  hourly:{today:{date:'2026-12-16',hours:mk('t',T,1)},yday:{date:'2026-12-15',hours:mk('y',Y,1)},d7:{from:'2026-12-09',to:'2026-12-15',days:7,hours:mk('d',D,1)}},
-  productGroups:[{group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380}],
-  productLines:[{name:'올데이 텍스처라이저',group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380,rev7:8210000,ch:{coupang:{qty:201,rev:4560000},naver:{qty:147,rev:3200000},cafe24:{qty:32,rev:450000}}}],
-  cafe24:null,errors:[]};
- document.getElementById('loginPanel').classList.add('hidden');
- document.getElementById('appPanel').classList.remove('hidden');
- document.getElementById('dashboard').classList.add('hidden');
- document.getElementById('cafeView').classList.remove('hidden');
- document.getElementById('tabCafe').classList.add('active');
- document.getElementById('tabDash').classList.remove('active');
- document.getElementById('role').textContent='검수용(가짜 데이터)';
- renderChannels(snap);
- var q=new URLSearchParams(location.search);
- if(q.get('p')){hourlyPeriod=q.get('p');hourlySel=null;}
- if(q.get('m')){hourlyMetric=q.get('m');}
- renderHourly();
-})();
-</script>
-</body>')<0)return html;
+ if(html.indexOf('</body>')<0)return html;
  const u=dashUnit();
  const deep=u?'setTimeout(function(){try{setAggUnit("'+u+'")}catch(e){}},900);':'';
  const inject='<script>(function(){var o=window.setAggUnit;window.setAggUnit=function(u){if(o)o(u);try{var s=document.getElementById("aggPeriod");if(s){var lb=s.closest("label")||s;if(u==="day"){s.disabled=true;lb.style.display="none"}else{lb.style.display=""}}}catch(e){}};'+deep+'})()<\/script>';
  // 주차별 매출 v5 — 전체(9월~현재)/월별/날짜 직접 지정 + 매출·광고 실적 탭 1~7일 통일. Apps Script 수정 없이 이 화면에서 주입한다.
  const weekly2='<script src="https://mepeulho-netizen.github.io/moyre-business-os/weekly-v5.js?v=11"><\/script>';
- return html.replace('
-<script>
-/* 검수용 임시 페이지 — 시간대별 패널 레이아웃 확인용 가짜 데이터 (실데이터 아님) */
-(function(){
- var W=[3,2,1,1,1,2,4,7,11,14,16,19,15,16,18,17,15,16,19,23,26,24,17,8]; // 시간대 가중치
- function hours24(){var a=[];for(var i=0;i<24;i++){a.push({h:(i<10?'0':'')+i,orders:0,revenue:0,qty:0,ch:{}});}return a;}
- function fill(hours,key,total,orders,scale){
-  var sum=W.reduce(function(a,b){return a+b;},0),acc=0,oa=0;
-  hours.forEach(function(e,i){
-   var last=i===23;
-   var v=last?Math.max(0,total-acc):Math.round(total*(W[i]/sum)*scale/100)*100;
-   var o=last?Math.max(0,orders-oa):Math.round(orders*(W[i]/sum)*scale);
-   acc+=v;oa+=o;
-   var c=e.ch[key]||(e.ch[key]={orders:0,revenue:0,qty:0});
-   c.revenue+=v;c.orders+=o;c.qty+=o;e.revenue+=v;e.orders+=o;e.qty+=o;
-  });
- }
- function mk(label,target,mul){
-  var h=hours24();
-  fill(h,'cafe24',Math.round(target.cafe*mul),Math.round(target.cafeOrders*mul),1);
-  fill(h,'coupang',Math.round(target.cp*mul),Math.round(target.cpOrders*mul),1);
-  fill(h,'naver',Math.round(target.nv*mul),Math.round(target.nvOrders*mul),1);
-  return h;
- }
- var T={cafe:0,cafeOrders:0,cp:181600,cpOrders:8,nv:141600,nvOrders:8};
- var Y={cafe:220200,cafeOrders:9,cp:565610,cpOrders:22,nv:586600,nvOrders:34};
- var D={cafe:998000,cafeOrders:39,cp:4003840,cpOrders:150,nv:3523490,nvOrders:171};
- var chans=[
-  {key:'cafe24',label:'자사몰',ok:true,today:{orders:0,revenue:0,qty:0},yday:{orders:9,revenue:220200,qty:10},d7:{orders:39,revenue:998000,qty:40},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'coupang',label:'쿠팡',ok:true,today:{orders:8,revenue:181600,qty:8},yday:{orders:22,revenue:565610,qty:22},d7:{orders:150,revenue:4003840,qty:150},daily:[],status:[],soldout:[{label:'올데이 텍스처라이저 / 150ml',stock:0}],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'naver',label:'스마트스토어',ok:true,today:{orders:8,revenue:141600,qty:8},yday:{orders:34,revenue:586600,qty:34},d7:{orders:171,revenue:3523490,qty:188},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'}
- ];
- var snap={ok:true,today:'2026-12-16',ydayDate:'2026-12-15',d7From:'2026-12-09',cafe24SyncedAtKst:'12-16 09:12',marketSyncedAtKst:'12-16 09:12',
-  channels:chans,
-  combined:{today:{orders:16,revenue:323200,qty:16},yday:{orders:65,revenue:1372410,qty:66},d7:{orders:360,revenue:8525330,qty:378}},
-  hourly:{today:{date:'2026-12-16',hours:mk('t',T,1)},yday:{date:'2026-12-15',hours:mk('y',Y,1)},d7:{from:'2026-12-09',to:'2026-12-15',days:7,hours:mk('d',D,1)}},
-  productGroups:[{group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380}],
-  productLines:[{name:'올데이 텍스처라이저',group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380,rev7:8210000,ch:{coupang:{qty:201,rev:4560000},naver:{qty:147,rev:3200000},cafe24:{qty:32,rev:450000}}}],
-  cafe24:null,errors:[]};
- document.getElementById('loginPanel').classList.add('hidden');
- document.getElementById('appPanel').classList.remove('hidden');
- document.getElementById('dashboard').classList.add('hidden');
- document.getElementById('cafeView').classList.remove('hidden');
- document.getElementById('tabCafe').classList.add('active');
- document.getElementById('tabDash').classList.remove('active');
- document.getElementById('role').textContent='검수용(가짜 데이터)';
- renderChannels(snap);
- var q=new URLSearchParams(location.search);
- if(q.get('p')){hourlyPeriod=q.get('p');hourlySel=null;}
- if(q.get('m')){hourlyMetric=q.get('m');}
- renderHourly();
-})();
-</script>
-</body>',weekly2+inject+'
-<script>
-/* 검수용 임시 페이지 — 시간대별 패널 레이아웃 확인용 가짜 데이터 (실데이터 아님) */
-(function(){
- var W=[3,2,1,1,1,2,4,7,11,14,16,19,15,16,18,17,15,16,19,23,26,24,17,8]; // 시간대 가중치
- function hours24(){var a=[];for(var i=0;i<24;i++){a.push({h:(i<10?'0':'')+i,orders:0,revenue:0,qty:0,ch:{}});}return a;}
- function fill(hours,key,total,orders,scale){
-  var sum=W.reduce(function(a,b){return a+b;},0),acc=0,oa=0;
-  hours.forEach(function(e,i){
-   var last=i===23;
-   var v=last?Math.max(0,total-acc):Math.round(total*(W[i]/sum)*scale/100)*100;
-   var o=last?Math.max(0,orders-oa):Math.round(orders*(W[i]/sum)*scale);
-   acc+=v;oa+=o;
-   var c=e.ch[key]||(e.ch[key]={orders:0,revenue:0,qty:0});
-   c.revenue+=v;c.orders+=o;c.qty+=o;e.revenue+=v;e.orders+=o;e.qty+=o;
-  });
- }
- function mk(label,target,mul){
-  var h=hours24();
-  fill(h,'cafe24',Math.round(target.cafe*mul),Math.round(target.cafeOrders*mul),1);
-  fill(h,'coupang',Math.round(target.cp*mul),Math.round(target.cpOrders*mul),1);
-  fill(h,'naver',Math.round(target.nv*mul),Math.round(target.nvOrders*mul),1);
-  return h;
- }
- var T={cafe:0,cafeOrders:0,cp:181600,cpOrders:8,nv:141600,nvOrders:8};
- var Y={cafe:220200,cafeOrders:9,cp:565610,cpOrders:22,nv:586600,nvOrders:34};
- var D={cafe:998000,cafeOrders:39,cp:4003840,cpOrders:150,nv:3523490,nvOrders:171};
- var chans=[
-  {key:'cafe24',label:'자사몰',ok:true,today:{orders:0,revenue:0,qty:0},yday:{orders:9,revenue:220200,qty:10},d7:{orders:39,revenue:998000,qty:40},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'coupang',label:'쿠팡',ok:true,today:{orders:8,revenue:181600,qty:8},yday:{orders:22,revenue:565610,qty:22},d7:{orders:150,revenue:4003840,qty:150},daily:[],status:[],soldout:[{label:'올데이 텍스처라이저 / 150ml',stock:0}],low:[],syncedAtKst:'12-16 09:12'},
-  {key:'naver',label:'스마트스토어',ok:true,today:{orders:8,revenue:141600,qty:8},yday:{orders:34,revenue:586600,qty:34},d7:{orders:171,revenue:3523490,qty:188},daily:[],status:[],soldout:[],low:[],syncedAtKst:'12-16 09:12'}
- ];
- var snap={ok:true,today:'2026-12-16',ydayDate:'2026-12-15',d7From:'2026-12-09',cafe24SyncedAtKst:'12-16 09:12',marketSyncedAtKst:'12-16 09:12',
-  channels:chans,
-  combined:{today:{orders:16,revenue:323200,qty:16},yday:{orders:65,revenue:1372410,qty:66},d7:{orders:360,revenue:8525330,qty:378}},
-  hourly:{today:{date:'2026-12-16',hours:mk('t',T,1)},yday:{date:'2026-12-15',hours:mk('y',Y,1)},d7:{from:'2026-12-09',to:'2026-12-15',days:7,hours:mk('d',D,1)}},
-  productGroups:[{group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380}],
-  productLines:[{name:'올데이 텍스처라이저',group:'텍스처라이저',qtyToday:12,qtyYday:48,qty7:380,rev7:8210000,ch:{coupang:{qty:201,rev:4560000},naver:{qty:147,rev:3200000},cafe24:{qty:32,rev:450000}}}],
-  cafe24:null,errors:[]};
- document.getElementById('loginPanel').classList.add('hidden');
- document.getElementById('appPanel').classList.remove('hidden');
- document.getElementById('dashboard').classList.add('hidden');
- document.getElementById('cafeView').classList.remove('hidden');
- document.getElementById('tabCafe').classList.add('active');
- document.getElementById('tabDash').classList.remove('active');
- document.getElementById('role').textContent='검수용(가짜 데이터)';
- renderChannels(snap);
- var q=new URLSearchParams(location.search);
- if(q.get('p')){hourlyPeriod=q.get('p');hourlySel=null;}
- if(q.get('m')){hourlyMetric=q.get('m');}
- renderHourly();
-})();
-</script>
-</body>');
+ return html.replace('</body>',weekly2+inject+'</body>');
 }
 function toUtf8(base64){return new TextDecoder().decode(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)))}
 function status(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffb0bd':'#aef1cb'}
@@ -695,8 +536,7 @@ $('importFile').onchange=async e=>{
   revision=result.revision;await load();alert('백업 데이터를 클라우드에 복원했습니다.');
  }catch(err){alert('JSON 복원 실패: '+(err.message||err))}finally{e.target.value=''}
 };
-</script>
-<script>
+</script><script>
 /* 검수용 임시 페이지 — 시간대별 패널 레이아웃 확인용 가짜 데이터 (실데이터 아님) */
 (function(){
  var W=[3,2,1,1,1,2,4,7,11,14,16,19,15,16,18,17,15,16,19,23,26,24,17,8]; // 시간대 가중치
