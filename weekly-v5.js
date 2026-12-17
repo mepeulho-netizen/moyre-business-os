@@ -148,7 +148,11 @@
         return;
       }
       if (r.autoSync) return;
-      var rev = num(r.revenue), ads = num(r.adSpend);
+      // revenue 가 null·빈값·숫자 아님 = 매출이 저장되지 않은 행(예전 addRecord 콤마 버그).
+      // 0원으로 합산하지 않도록 따로 표시하고, 일별 자료와 겹침 판정에서도 뺀다.
+      var revRaw = r.revenue;
+      var revMissing = revRaw === null || revRaw === undefined || String(revRaw).trim() === '' || !isFinite(Number(revRaw));
+      var rev = revMissing ? 0 : num(revRaw), ads = num(r.adSpend);
       if (!rev && !ads && !num(r.orders)) return;                     // 사람이 넣은 주차/월 합계
       var ck = chanKeyOf(r.channel);
       var fee = (r.feeCost !== undefined && r.feeCost !== null) ? num(r.feeCost) : Math.round(rev * rateOf(out, ck) / 100);
@@ -160,7 +164,7 @@
         id: r.id, period: String(r.period || ''), date: r.date ? String(r.date) : '',
         ch: ck, rev: rev, ads: ads, orders: num(r.orders), ord: num(r.orders), units: num(r.units),
         fee: fee, goods: goods, ship: ship, co: co, detailCost: !!r.detailCost,
-        source: String(r.source || '')
+        source: String(r.source || ''), revMissing: revMissing
       });
     });
     out.today = out.max;
@@ -350,7 +354,7 @@
     var overlap = emptyAgg(); overlap.days = [];
     buckets.forEach(function (b) {
       if (!b.hasDaily) return;
-      var hasWeek = ledgers.some(function (w) { return w.bidx === b.idx && (num(w.rev) > 0 || num(w.orders) > 0); });
+      var hasWeek = ledgers.some(function (w) { return w.bidx === b.idx && !w.revMissing && (num(w.rev) > 0 || num(w.orders) > 0); });
       if (!hasWeek) return;
       ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { overlap[k] += b.tot[k]; });
       b.overlap = true;
@@ -547,7 +551,8 @@
       var head2 = '<b>' + mo.label + '</b>';
       var bits = [];
       bits.push(mo.hasDaily ? '일별 ' + comma(d.rev) + '원' : '일별 자료 없음');
-      bits.push(mo.ledgers.length ? '직접 입력 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' : '직접 입력 없음');
+      var badN = mo.ledgers.filter(function (w) { return w.revMissing; }).length;
+      bits.push(mo.ledgers.length ? '직접 입력 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' + (badN ? ' · 매출 미입력 ' + badN + '행' : '') : '직접 입력 없음');
       // 주차별로 묶어 최신 주차(4주차) → 1주차 순으로 올린다.
       // 같은 주차 안에서는 「일별」 행 바로 아래에 그 주차의 「직접 입력」 행을 붙인다.
       var byBucket = {};
@@ -574,14 +579,15 @@
 
       var ledRows;
       if (opts.adInput) {
-        ledRows = mo.ledgers.map(function (w) { return { period: w.period, date: w.date, bidx: w.bidx, recs: [w], rev: w.rev, fee: w.fee, ads: w.ads, co: w.co, ord: w.orders, ch: (function () { var o = {}; o[w.ch] = w.rev; return o; })() }; });
+        ledRows = mo.ledgers.map(function (w) { return { period: w.period, date: w.date, bidx: w.bidx, recs: [w], rev: w.rev, fee: w.fee, ads: w.ads, co: w.co, ord: w.orders, bad: !!w.revMissing, ch: (function () { var o = {}; o[w.ch] = w.rev; return o; })() }; });
       } else {
         var order = [], map = {};
         mo.ledgers.forEach(function (w) {
           var k = (w.period || '') + '|' + (w.date || '');
           var g = map[k];
-          if (!g) { g = map[k] = { period: w.period, date: w.date, bidx: w.bidx, recs: [], rev: 0, fee: 0, ads: 0, co: 0, ord: 0, ch: {} }; order.push(k); }
+          if (!g) { g = map[k] = { period: w.period, date: w.date, bidx: w.bidx, recs: [], rev: 0, fee: 0, ads: 0, co: 0, ord: 0, bad: false, ch: {} }; order.push(k); }
           g.recs.push(w); g.rev += w.rev; g.fee += w.fee; g.ads += w.ads; g.co += w.co; g.ord += w.orders;
+          g.bad = g.bad || !!w.revMissing;
           g.ch[w.ch] = (g.ch[w.ch] || 0) + w.rev;
         });
         ledRows = order.map(function (k) { return map[k]; });
@@ -597,15 +603,16 @@
             ? '<td><button class="btn xs" type="button" style="background:#f3e7e7;color:#9b2c2c" onclick="w5SalesDel(\'' + esc2(String(w.recs[0].id)) + '\')">삭제</button></td>'
             : '<td><span class="w5sub">' + w.recs.length + '행</span></td>';
         }
-        bucketBox(w.bidx == null ? 0 : w.bidx).leds.push('<tr class="w5led">'
-          + '<td><div class="w5lb">직접 입력 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계</span></td>'
+        var badNote = w.bad ? ' · <span style="color:#b73542;font-weight:800">매출 미입력 — 삭제 후 다시 입력</span>' : '';
+        bucketBox(w.bidx == null ? 0 : w.bidx).leds.push('<tr class="w5led' + (w.bad ? ' w5bad' : '') + '">'
+          + '<td><div class="w5lb">직접 입력 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계' + badNote + '</span></td>'
           + '<td><span class="w5pill l">직접 입력</span></td>'
           + cells
-          + '<td><b>' + won(w.rev) + '</b></td>'
+          + (w.bad ? '<td><span class="w5pill" style="background:#ffe3e3;color:#a40000">매출 미입력</span></td>' : '<td><b>' + won(w.rev) + '</b></td>')
           + '<td>' + (w.ord ? comma(w.ord) + '건' : '—') + '</td>'
-          + '<td>' + won(w.fee) + '</td>'
+          + (w.bad ? '<td>—</td>' : '<td>' + won(w.fee) + '</td>')
           + adsCell
-          + '<td><b>' + won(w.co) + '</b></td>' + delBtn + '</tr>');
+          + (w.bad ? '<td>—</td>' : '<td><b>' + won(w.co) + '</b></td>') + delBtn + '</tr>');
       });
 
       body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
