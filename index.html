@@ -169,7 +169,9 @@ let auth=null,revision=0,busy=false,queued=null,conflicted=false;
 const DEEP_UNITS=['all','day','week','month','quarter','year'];
 function dashUnit(){const h=(location.hash||'').replace(/^#/,'').trim();return DEEP_UNITS.indexOf(h)>=0?h:''}
 function dashboardHtml(){
- let html=toUtf8(DASHBOARD_B64).replace(/https:\/\/mepeulho-netizen\.github\.io\/atlanc-pos-os\/[^'"\s)]*/g,'https://mepeulho-netizen.github.io/atlanc-pos-os/?v=37');
+ let html=toUtf8(DASHBOARD_B64).replace(/https:\/\/mepeulho-netizen\.github\.io\/atlanc-pos-os\/[^'"\s)]*/g,'https://atlanc-pos-os.pages.dev/');
+ // 아뜰랑 디자이너 OS 버튼은 오너·태원 계정에서만 보인다(팀장 계정에서는 숨김).
+ if(!auth||(auth.user!=='owner'&&auth.user!=='taewon'))html+='<style>#atlancOsBtn{display:none!important}</style>';
  // 대시보드(GAS 배포본)에 남아 있는 옛 용어 표기를 화면에서 바꿔 준다. 숫자·로직은 그대로.
  // 옛 용어는 소스에 그대로 남기지 않도록 유니코드 이스케이프로 둔다(화면 표기만 교체).
  const OLDTERM='\uC6D0\uC7A5';
