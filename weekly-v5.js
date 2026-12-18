@@ -699,10 +699,10 @@
   function periodAgg(models, src) {
     var today = (src && src.today) || '';
     var out = { rev: 0, ord: 0, ads: 0, days: 0, from: '', to: '', ch: {} };
-    CH.forEach(function (c) { out.ch[c.key] = { rev: 0, ord: 0 }; });
-    function addCh(k, rev, ord) {
-      var e = out.ch[k] || (out.ch[k] = { rev: 0, ord: 0 });
-      e.rev += num(rev); e.ord += num(ord);
+    CH.forEach(function (c) { out.ch[c.key] = { rev: 0, ord: 0, ads: 0 }; });
+    function addCh(k, rev, ord, ads) {
+      var e = out.ch[k] || (out.ch[k] = { rev: 0, ord: 0, ads: 0 });
+      e.rev += num(rev); e.ord += num(ord); e.ads += num(ads);
     }
     models = (models || []).filter(Boolean);
     models.forEach(function (mo) {
@@ -711,13 +711,13 @@
         if (cut && b.from > cut) return;                 // 아직 오지 않은 구간
         if (b.overlap) return;                           // 이 구간은 직접 입력 주차 값을 쓴다
         out.rev += b.tot.rev; out.ord += b.tot.ord; out.ads += b.tot.ads; out.days += b.coveredDays;
-        CH.forEach(function (c) { var e = b.ch[c.key]; if (e) { out.ch[c.key].rev += e.rev; out.ch[c.key].ord += e.ord; } });
+        CH.forEach(function (c) { var e = b.ch[c.key]; if (e) { out.ch[c.key].rev += e.rev; out.ch[c.key].ord += e.ord; out.ch[c.key].ads += num(e.ads); } });
       });
       (mo.ledgers || []).forEach(function (w) {
         var b = (mo.buckets || [])[w.bidx];
         if (cut && (w.date ? w.date > cut : (b ? b.from > cut : false))) return;
         out.rev += num(w.rev); out.ord += num(w.orders); out.ads += num(w.ads);
-        addCh(w.ch, w.rev, w.orders);
+        addCh(w.ch, w.rev, w.orders, w.ads);
       });
     });
     if (models.length) {
@@ -742,11 +742,16 @@
     var etc = rev - self - coupang - smart;
     var totalSub = [period, ord ? comma(ord) + '건' : ''].filter(Boolean).join(' · ');
     if (etc > 0) totalSub += (totalSub ? ' · ' : '') + '기타 ' + won(etc);
+    // 총 광고비 카드: 채널별(네이버·쿠팡·카페24) 광고비를 함께 표기
+    var adOf = function (k) { return ch[k] ? num(ch[k].ads) : 0; };
+    var adNaver = adOf('스마트스토어'), adCoupang = adOf('쿠팡'), adCafe = adOf('자사몰 일반') + adOf('태원빠 공구');
+    var adsSub = '네이버 ' + won(adNaver) + ' · 쿠팡 ' + won(adCoupang) + ' · 카페24 ' + won(adCafe)
+      + (ads > 0 ? ' · 매출 대비 ' + pctOf(ads, rev) : ' · 미입력');
     return kpi('총 매출', won(rev), totalSub, 'hl')
       + kpi('자사몰', won(self), (gonggu > 0 ? '공구 ' + won(gonggu) + ' 포함 · ' : '') + '비중 ' + pctOf(self, rev), '')
       + kpi('쿠팡', won(coupang), (coupangOrd ? comma(coupangOrd) + '건 · ' : '') + '비중 ' + pctOf(coupang, rev), '')
       + kpi('스마트스토어', won(smart), (smartOrd ? comma(smartOrd) + '건 · ' : '') + '비중 ' + pctOf(smart, rev), '')
-      + kpi('총 광고비', won(ads), ads > 0 ? '매출 대비 ' + pctOf(ads, rev) : '주차별 광고비 미입력', '')
+      + kpi('총 광고비', won(ads), adsSub, '')
       + kpi('ROAS', ads > 0 ? (rev / ads).toFixed(2) + '배' : '—', ads > 0 ? '매출 ÷ 광고비' : '광고비 넣으면 바로 계산', '');
   }
 
