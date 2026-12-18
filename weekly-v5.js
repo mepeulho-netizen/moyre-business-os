@@ -351,13 +351,17 @@
 
     // 4-c) 같은 구간에 일별 자료와 직접 입력 주차가 함께 있으면
     //      표에는 각각 그대로 두되, 합산 카드의 매출·광고비율·공헌이익률에서는 한 번만 반영한다.
-    //      기준은 직접 입력 주차(그 구간 전체의 주 단위 합계)이고, 그 구간의 일별 값을 뺀다.
+    //      직접 입력이 그 구간 전체의 주 단위 합계로 보일 때만(일별 매출의 절반 이상) 일별 값을 빼고 직접 입력을 쓴다.
     //      (직접 입력이 기타 채널로 합쳐 들어온 경우도 있어 채널 대신 구간(주차) 단위로 판단한다)
     var overlap = emptyAgg(); overlap.days = [];
     buckets.forEach(function (b) {
       if (!b.hasDaily) return;
       var hasWeek = ledgers.some(function (w) { return w.bidx === b.idx && !w.revMissing && (num(w.rev) > 0 || num(w.orders) > 0); });
       if (!hasWeek) return;
+      // (2026-12-18 수정) 직접 입력이 그 주 전체 합계일 때만 일별 값을 대신한다.
+      // 직접 입력 합이 그 주 일별 매출의 절반에 못 미치면 '추가 매출'(예: 기타 채널 몇십만 원)로 보고 일별 값에 더한다.
+      var wkRev = ledgers.reduce(function (s, w) { return s + ((w.bidx === b.idx && !w.revMissing) ? num(w.rev) : 0); }, 0);
+      if (wkRev < b.tot.rev * 0.5) return;
       ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { overlap[k] += b.tot[k]; });
       b.overlap = true;
       Object.keys(src.byDay).forEach(function (day) {
