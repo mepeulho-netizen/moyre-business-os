@@ -3,7 +3,7 @@
 
 사용법:
   python3 gas_call.py <fn> [json_args_json]
-예) python3 gas_call.py login '["owner","Akgkrdud13!"]'
+예) python3 gas_call.py login '["owner","<비밀번호>"]'
     python3 gas_call.py readChannelsRealtime '["<token>"]'
 
 PROXY 토큰처럼 값이 노출되면 안 되는 인자는 `@file:` 로 파일에서 읽는다.

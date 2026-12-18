@@ -1,19 +1,20 @@
-/* MOYRE OS · 주차별 매출 v5  (9월~현재 전체 · 1~7일 월 스타트 통일)
+/* MOYRE OS · 주차별 매출 v6  (기본 = 이번 달 1일~오늘 · 핵심 카드 6개)
  * ------------------------------------------------------------------
  *  1) 경영 대시보드 「주차별 매출」
- *     - 기본 보기 「전체(9월~현재)」: 2026-09 ~ 현재의 모든 월을 표·막대그래프에 한 번에 올리고,
- *       표 영역에 세로/가로 스크롤바를 둔다.
- *     - 일별 daily 가 있는 구간(11/30~)은 1-7 / 8-14 / 15-21 / 22-말일 4구간으로 합산.
+ *     - 기본 보기 「이번 달(1일~오늘)」: 매월 1일 스타트 기준으로 이번 달 1일부터 오늘까지만 집계한다.
+ *       (지난달 말일부터 이어 붙이지 않는다. 「월별」 「전체」 「날짜 직접 지정」 보기도 그대로 둔다)
+ *     - 상단 카드는 대표가 정한 6개만 둔다: 총 매출 · 자사몰 · 쿠팡 · 스마트스토어 · 총 광고비 · ROAS.
+ *       추정 공헌이익 카드와 중복 제외 안내 문구는 넣지 않는다.
+ *     - 일별 daily 가 있는 구간은 1-7 / 8-14 / 15-21 / 22-말일 4구간으로 합산.
  *     - 일별이 없는 과거 구간은 직접 입력(state.records)의 주차 합계를 「직접 입력」 배지로 올린다.
  *       (주차 합계를 날짜별로 쪼개거나 추정치를 만들지 않는다. 기준일이 속한 구간에 그대로 배치)
- *     - 「월별」 보기, 「날짜 직접 지정」 보기도 유지.
  *  2) 「매출·광고 실적」 탭
  *     - 기존 월~일 주차 표를 숨기고, 같은 1~7일 기준 표로 통일한다(광고비는 직접 입력 행에서 바로 수정).
- *  3) 표기·중복 합산 보정
- *     - 일별 카드 제목을 실제 합산 범위(전체 일별 자료)와 맞춘다.
- *     - 같은 주차 버킷에 일별 자료와 직접 입력 주차가 함께 있으면(예: 11월 4주차 · 11/30),
- *       표에는 둘 다 그대로 두되 합산 카드(광고비율·추정 공헌이익·공헌이익률)에서는
- *       직접 입력 주차 값을 쓰고 겹친 날의 일별 값을 뺀다(중복 합산 방지).
+ *     - 카드도 대시보드와 같은 6개를 쓴다(기본은 이번 달 1일~오늘).
+ *  3) 합산 규칙
+ *     - 같은 주차 구간에 일별 자료와 직접 입력 주차가 함께 있으면 두 번 더하지 않는다:
+ *       그 구간은 직접 입력 주차 값(주 단위 합계)을 쓰고, 같은 구간의 일별 값은 합계에서 뺀다.
+ *       표에는 두 자료를 그대로 보여 준다.
  *  Apps Script 수정 없이 GitHub Pages(index.html)가 대시보드 HTML 에 주입한다.
  */
 (function () {
@@ -59,6 +60,7 @@
   function pad2(n) { return (Number(n) < 10 ? '0' : '') + Number(n); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function ymd(d) { return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()); }
+  function ymdLocal(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function parseYmd(s) {
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(s || ''));
     if (!m) return null;
@@ -347,7 +349,7 @@
       w.co = num(w.rev) - w.goods - w.ship - w.fee - w.ads;
     });
 
-    // 4-c) 같은 구간에 일별 자료와 직접 입력 주차가 함께 있으면(예: 11월 4주차 · 11/30)
+    // 4-c) 같은 구간에 일별 자료와 직접 입력 주차가 함께 있으면
     //      표에는 각각 그대로 두되, 합산 카드의 매출·광고비율·공헌이익률에서는 한 번만 반영한다.
     //      기준은 직접 입력 주차(그 구간 전체의 주 단위 합계)이고, 그 구간의 일별 값을 뺀다.
     //      (직접 입력이 기타 채널로 합쳐 들어온 경우도 있어 채널 대신 구간(주차) 단위로 판단한다)
@@ -424,14 +426,16 @@
     st.textContent = [
       '#weekly5Wrap .w5bar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}',
       '#weekly5Wrap .w5side{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}',
-      '#weekly5Wrap .w5kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 14px}',
-      '#weekly5Wrap .w5kpi{background:#f7f9fc;border:1px solid #e8edf5;border-radius:13px;padding:13px 15px;min-width:0}',
-      '#weekly5Wrap .w5kpi .l{font-size:12.5px;color:#5d6d86;font-weight:800;line-height:1.35}',
-      '#weekly5Wrap .w5kpi .v{font-size:25px;font-weight:900;margin-top:6px;letter-spacing:-.02em;line-height:1.15}',
-      '#weekly5Wrap .w5kpi .v small{font-size:13px;font-weight:800;margin-left:2px}',
-      '#weekly5Wrap .w5kpi .s{font-size:11.5px;color:#7b8aa3;margin-top:5px;line-height:1.5}',
-      '#weekly5Wrap .w5kpi.hl{background:#12203a;border-color:#12203a}',
-      '#weekly5Wrap .w5kpi.hl .l{color:#9fb4d6}#weekly5Wrap .w5kpi.hl .v,#weekly5Wrap .w5kpi.hl .s{color:#fff}',
+      /* 핵심 카드 6개 — 대시보드·실적 탭 공통 */
+      '#weekly5Wrap .w5kpis,#w5Sales .w5cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:0 0 16px}',
+      '#weekly5Wrap .w5kpi,#w5Sales .w5kpi{background:#f7f9fc;border:1px solid #e8edf5;border-radius:14px;padding:15px 16px;min-width:0}',
+      '#weekly5Wrap .w5kpi .l,#w5Sales .w5kpi .l{font-size:13px;color:#5d6d86;font-weight:800;line-height:1.35}',
+      '#weekly5Wrap .w5kpi .v,#w5Sales .w5kpi .v{font-size:27px;font-weight:900;margin-top:7px;letter-spacing:-.03em;line-height:1.12;white-space:nowrap}',
+      '#weekly5Wrap .w5kpi .v small,#w5Sales .w5kpi .v small{font-size:14px;font-weight:800;margin-left:2px}',
+      '#weekly5Wrap .w5kpi .s,#w5Sales .w5kpi .s{font-size:12px;color:#7b8aa3;margin-top:6px;line-height:1.5;font-weight:700}',
+      '#weekly5Wrap .w5kpi.hl,#w5Sales .w5kpi.hl{background:#12203a;border-color:#12203a}',
+      '#weekly5Wrap .w5kpi.hl .l,#w5Sales .w5kpi.hl .l{color:#9fb4d6}',
+      '#weekly5Wrap .w5kpi.hl .v,#weekly5Wrap .w5kpi.hl .s,#w5Sales .w5kpi.hl .v,#w5Sales .w5kpi.hl .s{color:#fff}',
       '#weekly5Wrap .w5chart{display:flex;gap:5px;align-items:flex-end;height:196px;padding:8px 2px 2px;border-bottom:1px solid #e9edf2;margin-bottom:8px;overflow-x:auto;overflow-y:hidden}',
       '#weekly5Wrap .w5grp{display:flex;gap:4px;align-items:flex-end;height:100%;flex:0 0 auto;padding:0 6px 0 8px;border-left:1px solid #eef1f6}',
       '#weekly5Wrap .w5grp:first-child{border-left:0}',
@@ -468,17 +472,12 @@
       '#weekly5Wrap .w5pill.on{background:#fff3e0;color:#a5670f}',
       '#weekly5Wrap .w5cap2{font-size:11.5px;color:#6d7c93;line-height:1.75;margin:10px 0 0}',
       '#weekly5Wrap .w5hintbox{font-size:12px;color:#5c6a80;background:#f7f9fc;border:1px dashed #dbe3ef;border-radius:10px;padding:10px 12px;margin-top:10px;line-height:1.7}',
-      '@media(max-width:1250px){#weekly5Wrap .w5kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+      '@media(max-width:1600px){#weekly5Wrap .w5kpis,#w5Sales .w5cards{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+      '@media(max-width:900px){#weekly5Wrap .w5kpis,#w5Sales .w5cards{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+      '@media(max-width:430px){#weekly5Wrap .w5kpi,#w5Sales .w5kpi{padding:12px 13px}#weekly5Wrap .w5kpi .v,#w5Sales .w5kpi .v{font-size:20px}#weekly5Wrap .w5kpi .l,#w5Sales .w5kpi .l{font-size:12px}}',
       /* 매출·광고 실적 탭 */
       '#w5Sales .w5bar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}',
       '#w5Sales .w5side{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}',
-      '#w5Sales .w5cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}',
-      '#w5Sales .w5kpi{background:#f7f9fc;border:1px solid #e8edf5;border-radius:13px;padding:13px 15px;min-width:0}',
-      '#w5Sales .w5kpi .l{font-size:12.5px;color:#5d6d86;font-weight:800}',
-      '#w5Sales .w5kpi .v{font-size:24px;font-weight:900;margin-top:6px;letter-spacing:-.02em}',
-      '#w5Sales .w5kpi .s{font-size:11.5px;color:#7b8aa3;margin-top:5px;line-height:1.5}',
-      '#w5Sales .w5kpi.hl{background:#12203a;border-color:#12203a}',
-      '#w5Sales .w5kpi.hl .l{color:#9fb4d6}#w5Sales .w5kpi.hl .v,#w5Sales .w5kpi.hl .s{color:#fff}',
       '#w5Sales .w5scroll{max-height:520px;overflow:auto;border:1px solid #e1e7f1;border-radius:12px;background:#fff;scrollbar-width:auto;scrollbar-color:#93a6c2 #f1f4f9}',
       '#w5Sales .w5scroll::-webkit-scrollbar{width:13px;height:13px}',
       '#w5Sales .w5scroll::-webkit-scrollbar-track{background:#f1f4f9;border-radius:8px}',
@@ -526,10 +525,6 @@
     return '<span class="w5pill on">일별 ' + b.coveredDays + '/' + b.days + '일</span>';
   }
   function cell(v, has) { return '<td>' + (has ? won(v) : '—') + '</td>'; }
-  /* 일별 행과 직접 입력 행이 같은 주차에서 겹칠 때, 표의 일별 행에만 짧은 안내를 붙인다(값은 그대로) */
-  function dupBadge(b) {
-    return b.overlap ? ' · 직접 입력과 겹침(합계 제외)' : '';
-  }
 
   function tableHtml(models, opts) {
     opts = opts || {};
@@ -537,9 +532,9 @@
     var today = opts.today || '';
     var cols = chFilter ? CH.filter(function (c) { return c.key === chFilter; }) : CH;
     var del = !!opts.adInput;                       // 매출·광고 실적 탭에서만 관리(삭제) 열을 둔다
-    var span = 2 + cols.length + 5 + (del ? 1 : 0);
+    var span = 2 + cols.length + 3 + (del ? 1 : 0);
     var head = '<tr><th>구간</th><th>자료</th>' + cols.map(function (c) { return '<th>' + esc2(c.label) + '</th>'; }).join('')
-      + '<th>매출 합계</th><th>주문</th><th>수수료</th><th>광고비</th><th>공헌이익</th>' + (del ? '<th>관리</th>' : '') + '</tr>';
+      + '<th>매출 합계</th><th>주문</th><th>광고비</th>' + (del ? '<th>관리</th>' : '') + '</tr>';
     var body = '';
 
     // 표는 최신순: 최신 월이 맨 위, 그 안에서도 최신 주차(4주차)가 맨 위.
@@ -563,18 +558,14 @@
         var cells = cols.map(function (c) { return cell(b.ch[c.key] ? b.ch[c.key].rev : 0, has); }).join('');
         var totRev = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].rev : 0); }, 0);
         var totOrd = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].ord : 0); }, 0);
-        var totFee = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].fee : 0); }, 0);
         var totAds = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].ads : 0); }, 0);
-        var totCo = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].co : 0); }, 0);
         bucketBox(b.idx).daily = '<tr class="w5b' + (has ? '' : ' w5empty') + '">'
-          + '<td><div class="w5lb">' + esc2(b.label) + '</div><span class="w5sub">' + b.from + ' ~ ' + b.to + ' (' + b.days + '일)' + dupBadge(b) + '</span></td>'
+          + '<td><div class="w5lb">' + esc2(b.label) + '</div><span class="w5sub">' + b.from + ' ~ ' + b.to + ' (' + b.days + '일)</span></td>'
           + '<td>' + statusPill(b, today) + '</td>'
           + cells
           + '<td><b>' + (has ? won(totRev) : '—') + '</b></td>'
           + '<td>' + (has ? comma(totOrd) + '건' : '—') + '</td>'
-          + '<td>' + (has ? won(totFee) : '—') + '</td>'
-          + '<td>' + (has ? won(totAds) : '—') + '</td>'
-          + '<td><b>' + (has ? won(totCo) : '—') + '</b></td>' + (del ? '<td></td>' : '') + '</tr>';
+          + '<td>' + (has ? won(totAds) : '—') + '</td>' + (del ? '<td></td>' : '') + '</tr>';
       });
 
       var ledRows;
@@ -608,11 +599,9 @@
           + '<td><div class="w5lb">직접 입력 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계' + badNote + '</span></td>'
           + '<td><span class="w5pill l">직접 입력</span></td>'
           + cells
-          + (w.bad ? '<td><span class="w5pill" style="background:#ffe3e3;color:#a40000">매출 미입력</span></td>' : '<td><b>' + won(w.rev) + '</b></td>')
+          + '<td><b>' + won(w.rev) + '</b></td>'
           + '<td>' + (w.ord ? comma(w.ord) + '건' : '—') + '</td>'
-          + (w.bad ? '<td>—</td>' : '<td>' + won(w.fee) + '</td>')
-          + adsCell
-          + (w.bad ? '<td>—</td>' : '<td><b>' + won(w.co) + '</b></td>') + delBtn + '</tr>');
+          + adsCell + delBtn + '</tr>');
       });
 
       body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
@@ -633,10 +622,10 @@
     });
     body += '<tr class="w5tot"><td>일별 집계 합계<div class="w5sub">자료 전체 구간 합산</div></td><td><span class="w5pill d">일별</span></td>'
       + cols.map(function (c) { return '<td>' + won(dCh[c.key] || 0) + '</td>'; }).join('')
-      + '<td>' + won(dt.rev) + '</td><td>' + comma(dt.ord) + '건</td><td>' + won(dt.fee) + '</td><td>' + won(dt.ads) + '</td><td>' + won(dt.co) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
+      + '<td>' + won(dt.rev) + '</td><td>' + comma(dt.ord) + '건</td><td>' + won(dt.ads) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
     body += '<tr class="w5tot"><td>직접 입력 합계<div class="w5sub">주차 단위 입력값</div></td><td><span class="w5pill l">직접 입력</span></td>'
       + cols.map(function (c) { return '<td>' + won(lCh[c.key] || 0) + '</td>'; }).join('')
-      + '<td>' + won(lt.rev) + '</td><td>' + comma(lt.ord) + '건</td><td>' + won(lt.fee) + '</td><td>' + won(lt.ads) + '</td><td>' + won(lt.co) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
+      + '<td>' + won(lt.rev) + '</td><td>' + comma(lt.ord) + '건</td><td>' + won(lt.ads) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
 
     return '<table class="w5tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
@@ -688,57 +677,87 @@
     return html;
   }
 
-  function ledPeriodCount(models) {
-    var seen = {};
-    models.forEach(function (mo) { mo.ledgers.forEach(function (w) { seen[mo.mk + '|' + w.period] = 1; }); });
-    return Object.keys(seen).length;
-  }
-
   function kpi(l, v, s, cls) {
     return '<div class="w5kpi ' + (cls || '') + '"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + (s || '') + '</div></div>';
   }
 
-  /* 일별과 직접 입력이 겹친 날(예: 11월 4주차 · 11/30)은 합산 카드에서 한 번만 반영한다.
-     직접 입력 주차 값을 쓰고, 그 주차에 걸친 날의 일별 값은 합계·비율에서 뺀다. */
-  function overlapTotals(models) {
-    var o = emptyAgg(); o.days = [];
-    (models || []).forEach(function (mo) {
-      var ov = mo && mo.overlap; if (!ov) return;
-      ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { o[k] += num(ov[k]); });
-      (ov.days || []).forEach(function (d) { if (o.days.indexOf(d) < 0) o.days.push(d); });
+  function mdShort(d) { return d ? ((+d.slice(5, 7)) + '/' + (+d.slice(8, 10))) : ''; }
+  function rangeShort(f, t) {
+    if (!f || !t) return '';
+    return (f.slice(0, 4) !== t.slice(0, 4)) ? f + ' ~ ' + t : mdShort(f) + ' ~ ' + mdShort(t);
+  }
+  function pctOf(part, whole) { return whole > 0 ? (part / whole * 100).toFixed(1) + '%' : '—'; }
+
+  /* ── 카드 6개 집계 ────────────────────────────────────
+     표와 카드가 같은 규칙을 쓰도록 월 모델의 구간에서 바로 합산한다.
+     · 같은 구간에 일별 자료와 직접 입력 주차가 겹치면 그 구간의 일별 값을 빼고 직접 입력 값을 한 번만 쓴다.
+     · 이번 달은 오늘까지의 구간·기준일만 넣는다(카드 기본 범위 = 매월 1일~오늘). */
+  function periodAgg(models, src) {
+    var today = (src && src.today) || '';
+    var out = { rev: 0, ord: 0, ads: 0, days: 0, from: '', to: '', ch: {} };
+    CH.forEach(function (c) { out.ch[c.key] = { rev: 0, ord: 0 }; });
+    function addCh(k, rev, ord) {
+      var e = out.ch[k] || (out.ch[k] = { rev: 0, ord: 0 });
+      e.rev += num(rev); e.ord += num(ord);
+    }
+    models = (models || []).filter(Boolean);
+    models.forEach(function (mo) {
+      var cut = (today && mo.mk === today.slice(0, 7)) ? today : '';
+      (mo.buckets || []).forEach(function (b) {
+        if (cut && b.from > cut) return;                 // 아직 오지 않은 구간
+        if (b.overlap) return;                           // 이 구간은 직접 입력 주차 값을 쓴다
+        out.rev += b.tot.rev; out.ord += b.tot.ord; out.ads += b.tot.ads; out.days += b.coveredDays;
+        CH.forEach(function (c) { var e = b.ch[c.key]; if (e) { out.ch[c.key].rev += e.rev; out.ch[c.key].ord += e.ord; } });
+      });
+      (mo.ledgers || []).forEach(function (w) {
+        var b = (mo.buckets || [])[w.bidx];
+        if (cut && (w.date ? w.date > cut : (b ? b.from > cut : false))) return;
+        out.rev += num(w.rev); out.ord += num(w.orders); out.ads += num(w.ads);
+        addCh(w.ch, w.rev, w.orders);
+      });
     });
-    o.days.sort();
-    return o;
+    if (models.length) {
+      var last = models[models.length - 1];
+      out.from = models[0].mk + '-01';
+      out.to = (today && last.mk === today.slice(0, 7)) ? today : last.mk + '-' + pad2(lastDayOf(last.y, last.m));
+    }
+    out.ads = Math.round(out.ads);
+    return out;
   }
-  function dayShort(d) { return (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); }
-  function dupText(days) {
-    if (!days || !days.length) return '';
-    var s = days.map(dayShort);
-    return s.length > 3 ? s.slice(0, 3).join('·') + ' 외 ' + (s.length - 3) + '일' : s.join('·');
-  }
-  function sumNote(days, exRev) {
-    var t = dupText(days);
-    if (!t) return ' · 일별+직접 입력 순합산';
-    return ' · 중복 ' + t + (num(exRev) > 0 ? ' ' + won(exRev) : '') + ' 제외';
-  }
-  function dupSentence(days, before, after) {
-    var t = dupText(days);
-    if (!t) return '지금은 일별과 직접 입력이 겹치는 날이 없어 두 자료를 그대로 순합산했습니다. ';
-    var money = (num(before) > 0 && num(after) > 0) ? ' (합산 매출 ' + won(before) + ' → 중복 제외 ' + won(after) + ')' : '';
-    return '일별과 직접 입력이 같은 주차에서 겹치는 날(' + t + ')은 <b>한 번만</b> 반영했습니다 — 그 주차는 직접 입력 주차 값으로 잡고, 겹친 날의 일별 값은 합계·비율에서 뺐습니다' + money + '. 표에서는 두 자료를 그대로 보여 주되, 겹친 주차의 일별 행에 「직접 입력과 겹침(합계 제외)」 표시를 붙였습니다. ';
+
+  /* 대표 승인 카드 6개: 총 매출 · 자사몰 · 쿠팡 · 스마트스토어 · 총 광고비 · ROAS */
+  function sixCards(a, opts) {
+    opts = opts || {};
+    var period = opts.period || '';
+    var rev = num(a.rev), ads = num(a.ads), ord = num(a.ord);
+    var ch = a.ch || {};
+    var gonggu = ch['태원빠 공구'] ? num(ch['태원빠 공구'].rev) : 0;
+    var self = (ch['자사몰 일반'] ? num(ch['자사몰 일반'].rev) : 0) + gonggu;
+    var coupang = ch['쿠팡'] ? num(ch['쿠팡'].rev) : 0, coupangOrd = ch['쿠팡'] ? num(ch['쿠팡'].ord) : 0;
+    var smart = ch['스마트스토어'] ? num(ch['스마트스토어'].rev) : 0, smartOrd = ch['스마트스토어'] ? num(ch['스마트스토어'].ord) : 0;
+    var etc = rev - self - coupang - smart;
+    var totalSub = [period, ord ? comma(ord) + '건' : ''].filter(Boolean).join(' · ');
+    if (etc > 0) totalSub += (totalSub ? ' · ' : '') + '기타 ' + won(etc);
+    return kpi('총 매출', won(rev), totalSub, 'hl')
+      + kpi('자사몰', won(self), (gonggu > 0 ? '공구 ' + won(gonggu) + ' 포함 · ' : '') + '비중 ' + pctOf(self, rev), '')
+      + kpi('쿠팡', won(coupang), (coupangOrd ? comma(coupangOrd) + '건 · ' : '') + '비중 ' + pctOf(coupang, rev), '')
+      + kpi('스마트스토어', won(smart), (smartOrd ? comma(smartOrd) + '건 · ' : '') + '비중 ' + pctOf(smart, rev), '')
+      + kpi('총 광고비', won(ads), ads > 0 ? '매출 대비 ' + pctOf(ads, rev) : '주차별 광고비 미입력', '')
+      + kpi('ROAS', ads > 0 ? (rev / ads).toFixed(2) + '배' : '—', ads > 0 ? '매출 ÷ 광고비' : '광고비 넣으면 바로 계산', '');
   }
 
   /* ── A: 경영 대시보드 패널 ──────────────────────────── */
-  var W5 = { mode: 'all', month: '', from: '', to: '' };
+  var W5 = { mode: 'mtd', month: '', from: '', to: '' };
 
   function shellHtml() {
-    return '<div class="section-title"><h2>주차별 매출 <span style="font-size:12px;color:#6d7c93;font-weight:700">매월 1일 스타트 · 9월~현재</span></h2>'
+    return '<div class="section-title"><h2>주차별 매출 <span style="font-size:12px;color:#6d7c93;font-weight:700">매월 1일 스타트 · 기본 이번 달 1일~오늘</span></h2>'
       + '<span id="w5RangeNote">—</span></div>'
       + '<div class="panel" id="weekly5Wrap">'
       + '<div class="w5bar">'
       + ' <div class="seg" id="w5Mode">'
-      + '  <button type="button" data-m="all" onclick="w5SetMode(\'all\')">전체(9월~현재)</button>'
+      + '  <button type="button" data-m="mtd" onclick="w5SetMode(\'mtd\')">이번 달(1일~오늘)</button>'
       + '  <button type="button" data-m="month" onclick="w5SetMode(\'month\')">월별</button>'
+      + '  <button type="button" data-m="all" onclick="w5SetMode(\'all\')">전체(9월~현재)</button>'
       + '  <button type="button" data-m="custom" onclick="w5SetMode(\'custom\')">날짜 직접 지정</button>'
       + ' </div>'
       + ' <div class="w5side" id="w5MonthBar"><label class="field">기준 월<select id="w5Month" onchange="w5SetMonth(this.value)"></select></label></div>'
@@ -788,12 +807,14 @@
     sel.value = W5.month;
   }
 
-  function noteText() {
-    var st = null; try { st = (typeof state !== 'undefined') ? state : null; } catch (e) { }
-    if (!st) return;
+  /* 상단 안내문 — 지난달 말일·중복 설명 없이 자료 범위와 기준만 짧게 적는다 */
+  function noteText(src) {
     var el = $('dataNotice');
     if (!el) return;
-    var txt = '직접 입력: 11월 1~4주차 주 단위 입력 · 자동연동 일별: 11/30~현재 · 9~10월은 기록이 없습니다. 일별·SKU별 수치는 미확인으로, 추정값은 추정으로 표시합니다.';
+    var min = (src && src.min) || '', max = (src && src.max) || '';
+    var txt = min && max
+      ? '자동연동 일별 자료 ' + min + ' ~ ' + max + ' · 매출은 취소·반품 제외 실결제 기준입니다.'
+      : '자동연동 일별 자료가 아직 없습니다.';
     if (el.textContent !== txt) el.textContent = txt;
   }
 
@@ -801,11 +822,10 @@
     try {
       var wrap = ensure();
       if (!wrap) return;
-      noteText();
-      fillMonthSelect();
       var src = collect();
-      var months = monthKeys(src);
-      var models, kpis = '', rangeNote = '', cap = '';
+      noteText(src);
+      fillMonthSelect();
+      var models, rangeNote = '';
 
       if (W5.mode === 'custom') {
         $('w5MonthBar').style.display = 'none';
@@ -822,54 +842,28 @@
         var mk = W5.month || (monthKeys(src).slice().reverse()[0] || '');
         models = mk ? [monthModel(mk, src)] : [];
         rangeNote = mk ? monthLabel(mk) + ' · 1~7 / 8~14 / 15~21 / 22~말일' : '자료 없음';
+      } else if (W5.mode === 'mtd') {
+        /* 기본 보기 — 매월 1일부터 오늘까지만 (달력 기준 이번 달) */
+        var tToday = ymdLocal();
+        var curMk = tToday.slice(0, 7);
+        models = curMk ? [monthModel(curMk, src)] : [];
+        var upTo = (src.today && src.today.slice(0, 7) === curMk) ? src.today : tToday;
+        rangeNote = curMk
+          ? monthLabel(curMk) + ' 1일 ~ ' + (+upTo.slice(8, 10)) + '일' + (upTo === tToday ? ' (오늘)' : ' (자료 기준)') + ' · 매월 1일 스타트'
+          : '자료 없음';
       } else {
         models = monthKeys(src).map(function (k) { return monthModel(k, src); });
         rangeNote = '2026년 9월 ~ ' + (src.today ? monthLabel(src.today.slice(0, 7)) : '현재') + ' · 전체 구간';
       }
 
-      var dt = emptyAgg(), lt = emptyAgg();
-      models.forEach(function (mo) {
-        ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { dt[k] += mo.dailyTot[k]; lt[k] += mo.ledTot[k]; });
-      });
-      var lastModel = models[models.length - 1];
-      var thisMk = src.today ? src.today.slice(0, 7) : '';
-      var thisMonth = null;
-      models.forEach(function (mo) { if (mo.mk === thisMk) thisMonth = mo; });
-      if (!thisMonth && thisMk) { try { thisMonth = monthModel(thisMk, src); } catch (e) { thisMonth = null; } }
-      var mtd = { rev: 0, ord: 0, days: 0 };
-      if (thisMonth) {
-        thisMonth.buckets.forEach(function (b) {
-          if (src.today && b.from > src.today) return;
-          mtd.rev += b.tot.rev; mtd.ord += b.tot.ord;
-        });
-        mtd.days = (src.today ? +src.today.slice(8, 10) : 0);
-      }
-      var covDays = 0;
-      models.forEach(function (mo) { mo.buckets.forEach(function (b) { covDays += b.coveredDays; }); });
-
-      var ov = overlapTotals(models);
-      var revAll = dt.rev - ov.rev + lt.rev;
-      var adsAll = dt.ads - ov.ads + lt.ads;
-      var coAll = dt.co - ov.co + lt.co;
-
-      kpis = kpi('일별 집계 매출 (전체)', won(dt.rev), (models.length === 1 ? monthLabel(models[0].mk) : (src.min ? src.min + ' ~ ' + src.max : '—')) + ' · 자료 ' + covDays + '일', 'hl')
-        + kpi('직접 입력 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
-        + kpi((thisMk ? monthShort(thisMk) : '이번 달') + ' 1일~오늘 (' + src.today + ')', mtd.rev ? won(mtd.rev) : '—', mtd.rev ? comma(mtd.ord) + '건 · 일별 자료 기준' : '일별 자료 없음', '')
-        + kpi('광고비 (일별+직접 입력)', won(adsAll), revAll ? '매출 대비 ' + (adsAll / revAll * 100).toFixed(1) + '%' + sumNote(ov.days, ov.rev) : '입력된 광고비 없음', '')
-        + kpi('추정 공헌이익 (일별+직접 입력)', won(coAll), revAll ? '공헌이익률 ' + (coAll / revAll * 100).toFixed(1) + '%' + sumNote(ov.days, ov.rev) : '—', '');
-
-      $('w5Kpis').innerHTML = kpis;
+      var agg = periodAgg(models, src);
+      $('w5Kpis').innerHTML = sixCards(agg, { period: rangeShort(agg.from, agg.to) });
       $('w5Chart').innerHTML = chartHtml(models);
       $('w5Table').innerHTML = tableHtml(models, { adInput: false, today: src.today });
       $('w5RangeNote').textContent = rangeNote;
-
-      var rates = CH.map(function (c) { return c.label + ' ' + rateOf(src, c.key) + '%'; }).join(' · ');
       $('w5Cap').innerHTML = '매출 = 취소·반품을 뺀 <b>실결제</b>(자사몰=카페24 결제금액, 쿠팡·스마트스토어=결제금액). '
-        + '수수료 = 채널 실측 요율(' + rates + '). '
         + '<b>일별</b> 행은 자동연동 일별 자료(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')를 1~7일 구간으로 합산했고, '
-        + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계를 기준일이 속한 1~7일 구간에 그대로 올린 것입니다(값을 날짜로 쪼개지 않음). '
-        + dupSentence(ov.days, dt.rev + lt.rev, revAll)
-        + (models.some(function (mo) { return !mo.hasAny; }) ? '<br>9월·10월은 직접 입력과 일별 자료가 모두 없어 「자료 없음」으로 표시했습니다.' : '');
+        + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계를 기준일이 속한 구간에 그대로 올린 것입니다(값을 날짜로 쪼개지 않음).';
       paintMode();
     } catch (e) {
       if (window.console) console.warn('w5 render', e);
@@ -897,12 +891,9 @@
       return;
     }
     var a = aggRange(W5.from, W5.to, src);
-    $('w5Kpis').innerHTML =
-      kpi('조회 기간 매출', won(a.tot.rev), W5.from + ' ~ ' + W5.to + ' · ' + a.days + '일', 'hl')
-      + kpi('주문', comma(a.tot.ord) + '건', '판매 수량 ' + comma(a.tot.qty) + '개', '')
-      + kpi('수수료', won(a.tot.fee), '실측 요율 기준', '')
-      + kpi('광고비', won(a.tot.ads), a.tot.rev ? '매출 대비 ' + (a.tot.ads / a.tot.rev * 100).toFixed(1) + '%' : '—', '')
-      + kpi('추정 공헌이익', won(a.tot.co), a.tot.rev ? '공헌이익률 ' + (a.tot.co / a.tot.rev * 100).toFixed(1) + '%' : '—', '');
+    var aggC = { rev: a.tot.rev, ord: a.tot.ord, ads: Math.round(a.tot.ads), ch: {} };
+    CH.forEach(function (c) { aggC.ch[c.key] = { rev: a.ch[c.key].rev, ord: a.ch[c.key].ord }; });
+    $('w5Kpis').innerHTML = sixCards(aggC, { period: rangeShort(W5.from, W5.to) });
 
     var max = 1;
     a.dayRows.forEach(function (r) { max = Math.max(max, r.rev); });
@@ -960,7 +951,7 @@
   };
 
   /* ── B: 매출·광고 실적 탭 ───────────────────────────── */
-  var W5S = { month: 'all', channel: '전체' };
+  var W5S = { month: '', channel: '전체' };
 
   /* 주차별 광고비 입력 표 — 네이버 · 쿠팡 · 카페24 */
   function adsPanelHtml(models) {
@@ -983,7 +974,7 @@
       });
     });
     return '<div class="w5adsHead"><b>주차별 광고비 직접 입력</b>'
-      + '<span>네이버 · 쿠팡 · 카페24 광고비를 주차별로 넣으면 합계가 그 주차의 광고비가 되고, ROAS·추정 공헌이익에 바로 반영됩니다. 입력하면 자동 저장됩니다.</span></div>'
+      + '<span>네이버 · 쿠팡 · 카페24 광고비를 주차별로 넣으면 합계가 그 주차의 광고비가 되고, 총 광고비·ROAS에 바로 반영됩니다. 입력하면 자동 저장됩니다.</span></div>'
       + '<div class="w5adswrap"><table class="w5adstb"><thead><tr><th>주차</th><th>네이버</th><th>쿠팡</th><th>카페24</th><th>합계</th></tr></thead><tbody>'
       + rows + '</tbody></table></div>';
   }
@@ -1036,9 +1027,11 @@
 
   function fillSalesSelects(models) {
     var ms = $('w5sMonth');
+    if (!W5S.month) W5S.month = 'mtd';
     if (ms) {
-      var opts = '<option value="all">전체 기간 (2026-09~)</option>'
-        + models.slice().reverse().map(function (mo) { return '<option value="' + mo.mk + '">' + mo.label + '</option>'; }).join('');
+      var opts = '<option value="mtd">이번 달(1일~오늘)</option>'
+        + models.slice().reverse().map(function (mo) { return '<option value="' + mo.mk + '">' + mo.label + '</option>'; }).join('')
+        + '<option value="all">전체 기간 (2026-09~)</option>';
       if (ms.getAttribute('data-opt') !== opts) { ms.innerHTML = opts; ms.setAttribute('data-opt', opts); }
       ms.value = W5S.month;
     }
@@ -1058,36 +1051,30 @@
       var src = collect();
       var all = monthKeys(src).map(function (k) { return monthModel(k, src); });
       fillSalesSelects(all);
-      var models = W5S.month === 'all' ? all : all.filter(function (mo) { return mo.mk === W5S.month; });
+      var curMk = ymdLocal().slice(0, 7);
+      var models;
+      if (W5S.month === 'all') models = all;
+      else if (W5S.month === 'mtd' || !W5S.month) models = all.filter(function (mo) { return mo.mk === curMk; });
+      else models = all.filter(function (mo) { return mo.mk === W5S.month; });
       if (!models.length) models = all;
 
-      var dt = emptyAgg(), lt = emptyAgg();
-      models.forEach(function (mo) {
-        ['rev', 'ord', 'qty', 'fee', 'ads', 'goods', 'ship', 'co'].forEach(function (k) { dt[k] += mo.dailyTot[k]; lt[k] += mo.ledTot[k]; });
-      });
       var chFilter = W5S.channel;
-      var ov = overlapTotals(models);
-      var rev = dt.rev - ov.rev + lt.rev, ads = dt.ads - ov.ads + lt.ads, co = dt.co - ov.co + lt.co;
+      var agg = periodAgg(models, src);
       if ($('w5AdsPanel')) $('w5AdsPanel').innerHTML = adsPanelHtml(models);
-      $('w5sCards').innerHTML =
-        kpi('일별 집계 매출 (전체)', won(dt.rev), (models.length === 1 ? monthLabel(models[0].mk) : (src.min ? src.min + ' ~ ' + src.max : '—')) + ' · 자료 ' + models.reduce(function (s, mo) { return s + mo.buckets.reduce(function (a, b) { return a + b.coveredDays; }, 0); }, 0) + '일', 'hl')
-        + kpi('직접 입력 매출 (주 단위)', won(lt.rev), '주차 ' + ledPeriodCount(models) + '건 · 주 단위 입력값 그대로', '')
-        + kpi('광고비 (일별+직접 입력)', won(ads), rev ? '매출 대비 ' + (ads / rev * 100).toFixed(1) + '% · ROAS ' + (ads ? (rev / ads).toFixed(2) + '배' : '—') + sumNote(ov.days, ov.rev) : '—', '')
-        + kpi('추정 공헌이익 (일별+직접 입력)', won(co), rev ? '공헌이익률 ' + (co / rev * 100).toFixed(1) + '%' + sumNote(ov.days, ov.rev) : '—', '');
+      $('w5sCards').innerHTML = sixCards(agg, { period: rangeShort(agg.from, agg.to) });
 
       $('w5sTable').innerHTML = tableHtml(models, { adInput: true, channelFilter: chFilter, today: src.today });
       $('w5sNote').textContent = W5S.channel === '전체' ? '' : W5S.channel + '만 표시';
       $('w5sCap').innerHTML = '구간은 <b>매월 1일 스타트 4주차</b>(1-7 / 8-14 / 15-21 / 22-말일)로 끊었습니다. '
         + '<b>일별</b> 행은 자동연동 일별 자료(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')를 구간별로 합산한 값이고, '
         + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계입니다(값을 날짜로 쪼개지 않음). '
-        + dupSentence(ov.days, dt.rev + lt.rev, rev)
-        + '광고비는 <b>주차별 광고비 직접 입력</b>표(네이버·쿠팡·카페24)에서 넣으면 그 주차의 광고비로 합산되어 ROAS·추정 공헌이익에 바로 반영되고 자동 저장됩니다. ';
+        + '광고비는 <b>주차별 광고비 직접 입력</b>표(네이버·쿠팡·카페24)에서 넣으면 그 주차의 광고비로 합산되어 총 광고비·ROAS에 바로 반영되고 자동 저장됩니다.';
     } catch (e) {
       if (window.console) console.warn('w5 sales render', e);
     }
   }
 
-  window.w5SalesMonth = function (v) { W5S.month = v || 'all'; w5SalesRender(); };
+  window.w5SalesMonth = function (v) { W5S.month = v || 'mtd'; w5SalesRender(); };
   window.w5SalesChannel = function (v) { W5S.channel = v || '전체'; w5SalesRender(); };
 
   /* 주차별 광고비 직접 입력 → state.settings.adWeeks 저장 후 바로 다시 그린다 */
