@@ -265,6 +265,18 @@ function dowOf(iso){if(!iso)return '';const d=new Date(iso+'T00:00:00Z');return 
 function diffPct(cur,prev){if(!prev)return null;return (cur-prev)/prev*100}
 function diffTxt(v){if(v===null||v===undefined)return '—';return (v>=0?'+':'')+v.toFixed(1)+'%'}
 
+/* 쿠팡 로켓그로스 몫(이미 쿠팡 합계에 포함). 중계 서버가 hourlyDays 의 '99'시 칸에 날짜별 로켓 합계를 실어 보낸다.
+   시간대 합계(00~23시)에는 들어가지 않는 칸이다. 기간 중 하루라도 값이 없으면 null → 나누지 않고 '쿠팡'으로 표시한다. */
+function rocketSum(cp,from,to){
+ const hd=(cp&&cp.hourlyDays)||{},out={orders:0,revenue:0};
+ if(!from||!to||from>to)return null;
+ for(let x=from,n=0;x<=to&&n<40;x=shiftDate(x,1),n++){
+  const r=hd[x]&&hd[x]['99'];if(!r)return null;
+  out.orders+=Number(r.orders)||0;out.revenue+=Number(r.revenue)||0;
+ }
+ return out;
+}
+
 function renderChannels(d){
  if(d&&d.ok)chSnap=d;
  const today=d.today||'';
@@ -277,12 +289,17 @@ function renderChannels(d){
  const staleList=chans.filter(c=>c.stale||c.degraded).map(c=>c.label);
 
  // 1) 큰 숫자 4개
- const sub=()=>'자사몰 '+man(cafe.today&&cafe.today.revenue)+' · 쿠팡 '+man(cp.today&&cp.today.revenue)+' · 스마트스토어 '+man(nv.today&&nv.today.revenue);
+ const rkToday=rocketSum(cp,today,today),rkD7=rocketSum(cp,d.d7From,d.ydayDate);
+ const split=(w,key,rk,f)=>{
+  const v=c=>(c[w]&&c[w][key])||0;
+  const cpTxt=rk?'쿠팡일반 '+f(Math.max(0,v(cp)-rk[key]))+' · 쿠팡로켓 '+f(rk[key]):'쿠팡 '+f(v(cp));
+  return '자사몰 '+f(v(cafe))+' · '+cpTxt+' · 스토어 '+f(v(nv));
+ };
  $('chCards').innerHTML=
-  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',sub(),'hl')+
-  card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>','자사몰 '+won(cafe.today&&cafe.today.orders)+' · 쿠팡 '+won(cp.today&&cp.today.orders)+' · 스마트스토어 '+won(nv.today&&nv.today.orders))+
-  card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>','자사몰 '+man(cafe.d7.revenue)+' · 쿠팡 '+man(cp.d7.revenue)+' · 스마트스토어 '+man(nv.d7.revenue))+
-  card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>','자사몰 '+won(cafe.d7.orders)+' · 쿠팡 '+won(cp.d7.orders)+' · 스마트스토어 '+won(nv.d7.orders));
+  card('오늘('+mmdd(today)+') 3채널 합산 매출',won(comb.today.revenue)+'<small>원</small>',split('today','revenue',rkToday,man),'hl')+
+  card('오늘 합산 주문',won(comb.today.orders)+'<small>건</small>',split('today','orders',rkToday,won))+
+  card('최근 7일(어제까지) 합산 매출',won(comb.d7.revenue)+'<small>원</small>',split('d7','revenue',rkD7,man))+
+  card('최근 7일 합산 주문',won(comb.d7.orders)+'<small>건</small>',split('d7','orders',rkD7,won));
  setCafeWhen('기준일 '+today+' · 자사몰 동기화 '+(d.cafe24SyncedAtKst||'-')+' · 마켓 동기화 '+(d.marketSyncedAtKst||'-')+' (5분 자동)'+(staleList.length?' · ⚠ '+staleList.join('·')+' 자료 지연(마지막 정상 자료 유지)':''));
 
  // 2) 채널 카드 3개
