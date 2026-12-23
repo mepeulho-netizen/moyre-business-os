@@ -822,7 +822,7 @@
     if (!el) return;
     var min = (src && src.min) || '', max = (src && src.max) || '';
     var txt = min && max
-      ? '자동연동 일별 자료 ' + min + ' ~ ' + max + ' · 매출은 취소·반품 제외 실결제 기준입니다.'
+      ? '자동연동 일별 자료 ' + min + ' ~ ' + max + ' · 매출은 취소·반품 제외 기준입니다(자사몰=주문금액, 쿠팡·스마트스토어=결제금액).'
       : '자동연동 일별 자료가 아직 없습니다.';
     if (el.textContent !== txt) el.textContent = txt;
   }
@@ -870,7 +870,7 @@
       $('w5Chart').innerHTML = chartHtml(models);
       $('w5Table').innerHTML = tableHtml(models, { adInput: false, today: src.today });
       $('w5RangeNote').textContent = rangeNote;
-      $('w5Cap').innerHTML = '매출 = 취소·반품을 뺀 <b>실결제</b>(자사몰=카페24 결제금액, 쿠팡·스마트스토어=결제금액). '
+      $('w5Cap').innerHTML = '매출 = 취소·반품을 뺀 금액(자사몰=<b>주문금액</b>, 쿠팡·스마트스토어=<b>결제금액</b>). '
         + '<b>일별</b> 행은 자동연동 일별 자료(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')를 1~7일 구간으로 합산했고, '
         + '<b>직접 입력</b> 행은 사람이 입력한 주차 합계를 기준일이 속한 구간에 그대로 올린 것입니다(값을 날짜로 쪼개지 않음).';
       paintMode();

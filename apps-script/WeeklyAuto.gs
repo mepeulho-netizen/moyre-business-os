@@ -1,7 +1,7 @@
 /** MOYRE Business OS · 주간(월~일) 자동 연동 원장 + 채널 수수료 + 품절 알림 (WeeklyAuto v1.1)
  *  - 경영 대시보드 원장(state.records)에 이번 주(월 00:00 ~ 일 23:59 KST) 실적을 자동 누적한다.
  *  - 채널: 자사몰 일반 · 태원빠 공구(P000000Z) · 쿠팡 · 스마트스토어 4개로 분리
- *  - 매출 기준: 실결제(카페24 actual_order_amount.payment_amount, 쿠팡·스마트스토어 결제금액), 취소·반품 제외
+ *  - 매출 기준: 자사몰=주문금액(카페24 order_price_amount · 네이버페이 포인트·머니 결제분 포함), 쿠팡·스마트스토어=결제금액. 취소·반품 제외
  *  - 수동 입력 주차(autoSync 없음)는 절대 건드리지 않고, 자동 주차의 광고비(adSpend)는 보존한다.
  *  - 카페24는 이 스크립트가 직접 최근 8일 주문·상품을 조회한다(카페24 스냅샷 구조를 바꾸지 않기 위해).
  *  - 채널별 판매수수료율은 state.settings.channelFees (대시보드에서 수정), 없으면 아래 기본값
@@ -73,7 +73,7 @@ function weeklyFeeRate_(fees, channel) {
   return isFinite(v) && v >= 0 ? v : (WEEKLY_FEE_DEFAULT[channel] || 0);
 }
 
-/* ── 3. 카페24 직접 조회 (일별·채널별 실결제 + 재고) ────── */
+/* ── 3. 카페24 직접 조회 (일별·채널별 주문금액 + 재고) ────── */
 
 function weeklyCafePull_(fromYmd, toYmd) {
   const out = { days: {}, stock: [], ok: false, error: '', orders: 0 };
@@ -99,11 +99,12 @@ function weeklyCafePull_(fromYmd, toYmd) {
     const amt = cafe24OrderAmounts_(o);
     const key = gong ? 'gonggu' : 'normal';
     const d = out.days[day] || (out.days[day] = {
-      normal: { orders: 0, items: 0, paid: 0 },
-      gonggu: { orders: 0, items: 0, paid: 0 }
+      normal: { orders: 0, items: 0, ordered: 0, paid: 0 },
+      gonggu: { orders: 0, items: 0, ordered: 0, paid: 0 }
     });
     d[key].orders++;
     d[key].items += qty || 1;
+    d[key].ordered += amt.ordered;
     d[key].paid += amt.actual;
   });
 
@@ -133,6 +134,11 @@ function weeklyRowId_(weekStart, channelKey) {
   const i = WEEKLY_CHANNELS.map(function (c) { return c.key; }).indexOf(channelKey);
   const base = Number(String(weekStart).replace(/-/g, ''));
   return base * 10 + (i < 0 ? 9 : i);
+}
+
+// 채널별 매출 기준 표기
+function weeklyBasis_(channelKey) {
+  return (channelKey === 'cafe_normal' || channelKey === 'gonggu') ? '주문금액' : '결제금액';
 }
 
 function weeklyMergeRows_(data, cafeDays, market, now) {
@@ -171,7 +177,7 @@ function weeklyMergeRows_(data, cafeDays, market, now) {
         let rec = null;
         if (ch.key === 'cafe_normal' || ch.key === 'gonggu') {
           const c = cafeDays[d] && cafeDays[d][ch.key === 'gonggu' ? 'gonggu' : 'normal'];
-          if (c) rec = { orders: c.orders, revenue: c.paid, qty: c.items };
+          if (c) rec = { orders: c.orders, revenue: c.ordered, qty: c.items };
         } else {
           const mk = ((market && market.channels && market.channels[ch.key]) || {}).daily || [];
           mk.forEach(function (r) { if (r.d === d) rec = { orders: r.orders, revenue: r.revenue, qty: r.qty }; });
@@ -217,7 +223,7 @@ function weeklyMergeRows_(data, cafeDays, market, now) {
         existing.feeCost = feeCost;
         existing.netSettlement = revenue - feeCost;
         existing.daily = daily;
-        existing.basis = '실결제';
+        existing.basis = weeklyBasis_(ch.key);
         existing.autoSync = true;
         existing.updatedAt = updatedAt;
         if (typeof existing.adSpend !== 'number') existing.adSpend = Number(existing.adSpend) || 0;
@@ -240,7 +246,7 @@ function weeklyMergeRows_(data, cafeDays, market, now) {
           feeCost: feeCost,
           netSettlement: revenue - feeCost,
           daily: daily,
-          basis: '실결제',
+          basis: weeklyBasis_(ch.key),
           autoSync: true,
           detailCost: false,
           updatedAt: updatedAt
@@ -462,10 +468,71 @@ function weeklyPreview() {
       if (d < ws || d > out.weekEnd) return;
       const c = cafe.days[d][ch.key === 'gonggu' ? 'gonggu' : 'normal'];
       if (!c) return;
-      if (ch.key === 'cafe_normal' || ch.key === 'gonggu') { rev += c.paid; ord += c.orders; n++; }
+      if (ch.key === 'cafe_normal' || ch.key === 'gonggu') { rev += c.ordered; ord += c.orders; n++; }
     });
     out.channels[ch.label] = { revenue: rev, orders: ord, days: n };
   });
   Logger.log(JSON.stringify(out));
   return out;
+}
+
+/* ── 9. 지난 주차 자사몰 다시 계산(편집기에서 손으로 실행) ─────────
+ *  실결제 → 주문금액 기준 전환(2026-12-23)용. fromYmd(월요일)부터 오늘까지 자사몰 일반·태원빠 공구 자동 행의
+ *  매출·주문·수량·수수료만 다시 적는다. 광고비·수동 입력 행·쿠팡·스마트스토어는 건드리지 않는다. */
+
+function weeklyRebaseCafeRows_(data, cafeDays, fromYmd, today, now) {
+  const fees = weeklyFees_(data);
+  const log = [];
+  (data.records || []).forEach(function (r) {
+    if (!r || !r.autoSync || (r.channelKey !== 'cafe_normal' && r.channelKey !== 'gonggu')) return;
+    if (!r.weekStart || r.weekStart < fromYmd || r.weekStart > today) return;
+    const daily = {};
+    let revenue = 0, orders = 0, units = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = weeklyAddDays_(r.weekStart, i);
+      if (d > today) break;
+      const c = (cafeDays[d] || {})[r.channelKey === 'gonggu' ? 'gonggu' : 'normal'] || { orders: 0, ordered: 0, items: 0 };
+      daily[d] = { orders: c.orders, revenue: c.ordered, qty: c.items };
+      revenue += c.ordered; orders += c.orders; units += c.items;
+    }
+    log.push({ period: r.period, channel: r.channel, before: r.revenue, after: revenue, ordersBefore: r.orders, ordersAfter: orders });
+    const rate = weeklyFeeRate_(fees, r.channel);
+    r.daily = daily; r.revenue = revenue; r.orders = orders; r.units = units;
+    r.feeRate = rate; r.feeCost = Math.round(revenue * rate / 100); r.netSettlement = revenue - r.feeCost;
+    r.basis = weeklyBasis_(r.channelKey);
+    r.updatedAt = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  });
+  return log;
+}
+
+function weeklyRebaseDecember(save) {
+  const from = '2026-11-30', now = new Date(), today = weeklyYmd_(now);
+  const cafe = weeklyCafePull_(from, today);
+  if (!cafe.ok || !cafe.orders) throw Error('카페24 주문을 읽지 못해 중단했습니다. ' + cafe.error);
+  const st = readRaw_();
+  if (!st.data) throw Error('원장 데이터가 없습니다.');
+  const data = JSON.parse(JSON.stringify(st.data));
+  const log = weeklyRebaseCafeRows_(data, cafe.days, from, today, now);
+  const out = { saved: false, orders: cafe.orders, rows: log };
+  if (save === true) {
+    if (readRaw_().revision !== st.revision) throw Error('그 사이 원장이 바뀌었습니다. 다시 실행해 주세요.');
+    out.revision = weeklySaveState_(data).revision;
+    out.saved = true;
+  }
+  Logger.log('REBASE ' + JSON.stringify(out));
+  return out;
+}
+function weeklyRebaseDecemberApply() { return weeklyRebaseDecember(true); }
+
+// 자사몰을 네이버/카카오/일반으로 나눌 수 있는지 확인용: 최근 30일 결제 표기 조합별 건수·금액만 적는다(고객 정보 없음).
+function weeklyPayProbe() {
+  const today = weeklyYmd_(new Date()), map = {};
+  cafe24FetchOrdersSafe_(weeklyAddDays_(today, -29), today).forEach(function (o) {
+    if (cafe24IsCanceled_(o)) return;
+    const k = JSON.stringify([o.order_place_id, o.order_place_name, o.payment_gateway_names || o.payment_gateway_name, o.payment_method, o.payment_method_name, o.easypay_name]);
+    const m = map[k] || (map[k] = { n: 0, ordered: 0, paid: 0 }), a = cafe24OrderAmounts_(o);
+    m.n++; m.ordered += a.ordered; m.paid += a.paid;
+  });
+  Logger.log('PAYPROBE ' + JSON.stringify(map, null, 1));
+  return map;
 }
