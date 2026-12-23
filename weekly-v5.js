@@ -297,13 +297,26 @@
       });
     });
 
+    // 2-a) 직접 입력 주차가 그 구간 전체를 대신하는가(4-c 와 같은 기준). 대신할 때만 광고비를 직접 입력 행에 담고,
+    //      로켓그로스 보충처럼 일부만 더한 구간은 광고비를 자동수집(일별) 행에 그대로 둔다.
+    var ledTakes = {};
+    buckets.forEach(function (b) {
+      var day = 0, wk = 0, any = false;
+      CH.forEach(function (c) { day += b.ch[c.key].rev; });
+      (src.ledger || []).forEach(function (w) {
+        if (ledgerMonth(w) !== mk || ledgerBucketIdx(w) !== b.idx || w.revMissing) return;
+        wk += num(w.rev); if (num(w.rev) > 0 || num(w.orders) > 0) any = true;
+      });
+      ledTakes[b.idx] = !b.coveredDays || (any && wk >= day * 0.5);
+    });
+
     // 2-b) 주차별 광고비 직접 입력값(네이버·쿠팡·카페24)이 있으면 그 구간 광고비를 덮어쓴다
     buckets.forEach(function (b) {
       var t = adsTyped[b.idx]; if (!t) return;
       ADCAT.forEach(function (a) {
         if (t[a.key] === undefined) return;
         var e = b.ch[a.ch]; if (!e) return;
-        if (ledN[b.idx + '|' + a.key]) { e.ads = 0; return; }   // 그 구간에 주차 기록이 있으면 그 행에 담는다
+        if (ledTakes[b.idx] && ledN[b.idx + '|' + a.key]) { e.ads = 0; return; }   // 그 구간에 주차 기록이 있으면 그 행에 담는다
         e.ads = t[a.key];
       });
     });
@@ -342,7 +355,7 @@
       var n = Math.max(1, ledN[k] || 1);
       var cnt = usedAd[k] || 0;
       var share = Math.round(t[cat.key] / n);
-      var val = (cnt === n - 1) ? Math.max(0, t[cat.key] - share * (n - 1)) : share;
+      var val = !ledTakes[w.bidx] ? 0 : (cnt === n - 1) ? Math.max(0, t[cat.key] - share * (n - 1)) : share;
       usedAd[k] = cnt + 1;
       w.ads = val;
       w.fee = Math.round(num(w.fee)); w.goods = Math.round(num(w.goods)); w.ship = Math.round(num(w.ship));
@@ -429,6 +442,7 @@
     st.id = 'w5css';
     st.textContent = [
       '#weekly5Wrap .w5bar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}',
+      '.w5tb tr.w5mon1 td{background:#f7f9fc;font-weight:800;color:#5d6d86;font-size:12px;text-align:left}',
       /* 기간 고르기 */
       '#weekly5Wrap .w5pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}',
       '#weekly5Wrap .w5pick button,#weekly5Wrap .w5pick select,#weekly5Wrap .w5pick input{font-family:inherit;height:42px;box-sizing:border-box}',
@@ -557,37 +571,28 @@
     var span = 2 + cols.length + 3 + (del ? 1 : 0);
     var head = '<tr><th>구간</th><th>자료</th>' + cols.map(function (c) { return '<th>' + esc2(c.label) + '</th>'; }).join('')
       + '<th>매출 합계</th><th>주문</th><th>광고비</th>' + (del ? '<th>관리</th>' : '') + '</tr>';
-    var body = '';
+    var autoBody = '', ledBody = '';                // 자동수집 행 묶음 / 직접 입력 행 묶음
 
     // 표는 최신순: 최신 월이 맨 위, 그 안에서도 최신 주차(4주차)가 맨 위.
     // (막대그래프는 시간 흐름대로 왼쪽→오른쪽이므로 chartHtml에서는 models를 그대로 쓴다)
     var viewModels = models.slice().reverse();
 
     viewModels.forEach(function (mo) {
-      var d = mo.dailyTot, l = mo.ledTot;
-      var head2 = '<b>' + mo.label + '</b>';
-      var bits = [];
-      bits.push(mo.hasDaily ? '일별 ' + comma(d.rev) + '원' : '일별 자료 없음');
-      var badN = mo.ledgers.filter(function (w) { return w.revMissing; }).length;
-      bits.push(mo.ledgers.length ? '직접 입력 ' + mo.ledgers.length + '행 ' + comma(l.rev) + '원' + (badN ? ' · 매출 미입력 ' + badN + '행' : '') : '직접 입력 없음');
-      // 주차별로 묶어 최신 주차(4주차) → 1주차 순으로 올린다.
-      // 같은 주차 안에서는 「일별」 행 바로 아래에 그 주차의 「직접 입력」 행을 붙인다.
-      var byBucket = {};
-      function bucketBox(i) { if (!byBucket[i]) byBucket[i] = { daily: '', leds: [] }; return byBucket[i]; }
-
+      // 자동수집은 자동수집끼리, 직접 입력은 직접 입력끼리 모은다. 각각 최신 주차가 위.
+      var autoRows = [];
       mo.buckets.forEach(function (b) {
         var has = b.hasDaily;
         var cells = cols.map(function (c) { return cell(b.ch[c.key] ? b.ch[c.key].rev : 0, has); }).join('');
         var totRev = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].rev : 0); }, 0);
         var totOrd = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].ord : 0); }, 0);
         var totAds = cols.reduce(function (s, c) { return s + (b.ch[c.key] ? b.ch[c.key].ads : 0); }, 0);
-        bucketBox(b.idx).daily = '<tr class="w5b' + (has ? '' : ' w5empty') + '">'
+        if (mo.hasDaily) autoRows.unshift('<tr class="w5b' + (has ? '' : ' w5empty') + '">'
           + '<td><div class="w5lb">' + esc2(b.label) + '</div><span class="w5sub">' + b.from + ' ~ ' + b.to + ' (' + b.days + '일)</span></td>'
           + '<td>' + statusPill(b, today) + '</td>'
           + cells
           + '<td><b>' + (has ? won(totRev) : '—') + '</b></td>'
           + '<td>' + (has ? comma(totOrd) + '건' : '—') + '</td>'
-          + '<td>' + (has ? won(totAds) : '—') + '</td>' + (del ? '<td></td>' : '') + '</tr>';
+          + '<td>' + (has ? won(totAds) : '—') + '</td>' + (del ? '<td></td>' : '') + '</tr>');
       });
 
       var ledRows;
@@ -617,20 +622,19 @@
             : '<td><span class="w5sub">' + w.recs.length + '행</span></td>';
         }
         var badNote = w.bad ? ' · <span style="color:#b73542;font-weight:800">매출 미입력 — 삭제 후 다시 입력</span>' : '';
-        bucketBox(w.bidx == null ? 0 : w.bidx).leds.push('<tr class="w5led' + (w.bad ? ' w5bad' : '') + '">'
-          + '<td><div class="w5lb">직접 입력 · ' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계' + badNote + '</span></td>'
+        ledBody += '<tr class="w5led' + (w.bad ? ' w5bad' : '') + '">'
+          + '<td><div class="w5lb">' + esc2(w.period || '기간 미상') + '</div><span class="w5sub">' + (w.date ? '기준일 ' + w.date : '기준일 미입력') + ' · 주 단위 합계' + badNote + '</span></td>'
           + '<td><span class="w5pill l">직접 입력</span></td>'
           + cells
           + '<td><b>' + won(w.rev) + '</b></td>'
           + '<td>' + (w.ord ? comma(w.ord) + '건' : '—') + '</td>'
-          + adsCell + delBtn + '</tr>');
+          + adsCell + delBtn + '</tr>';
       });
 
-      body += '<tr class="w5mh"><td colspan="' + span + '">' + head2 + '<span>' + bits.join(' · ') + '</span></td></tr>';
-      Object.keys(byBucket).map(Number).sort(function (a, b) { return b - a; }).forEach(function (i) {
-        if (byBucket[i].daily) body += byBucket[i].daily;
-        byBucket[i].leds.forEach(function (h) { body += h; });
-      });
+      if (autoRows.length) {
+        if (models.length > 1) autoBody += '<tr class="w5mon1"><td colspan="' + span + '">' + mo.label + '</td></tr>';
+        autoBody += autoRows.join('');
+      }
     });
 
     var dt = emptyAgg(), lt = emptyAgg();
@@ -642,13 +646,18 @@
       mo.buckets.forEach(function (b) { cols.forEach(function (c) { dCh[c.key] = (dCh[c.key] || 0) + (b.ch[c.key] ? b.ch[c.key].rev : 0); }); });
       mo.ledgers.forEach(function (w) { if (!chFilter || w.ch === chFilter) lCh[w.ch] = (lCh[w.ch] || 0) + w.rev; });
     });
-    body += '<tr class="w5tot"><td>일별 집계 합계<div class="w5sub">자료 전체 구간 합산</div></td><td><span class="w5pill d">일별</span></td>'
+    function secHead(t, sub) { return '<tr class="w5mh"><td colspan="' + span + '"><b>' + t + '</b><span>' + sub + '</span></td></tr>'; }
+    var autoTot = '<tr class="w5tot"><td>자동수집 합계</td><td><span class="w5pill d">자동</span></td>'
       + cols.map(function (c) { return '<td>' + won(dCh[c.key] || 0) + '</td>'; }).join('')
       + '<td>' + won(dt.rev) + '</td><td>' + comma(dt.ord) + '건</td><td>' + won(dt.ads) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
-    body += '<tr class="w5tot"><td>직접 입력 합계<div class="w5sub">주차 단위 입력값</div></td><td><span class="w5pill l">직접 입력</span></td>'
+    var ledTot = '<tr class="w5tot"><td>직접 입력 합계</td><td><span class="w5pill l">직접 입력</span></td>'
       + cols.map(function (c) { return '<td>' + won(lCh[c.key] || 0) + '</td>'; }).join('')
       + '<td>' + won(lt.rev) + '</td><td>' + comma(lt.ord) + '건</td><td>' + won(lt.ads) + '</td>' + (del ? '<td></td>' : '') + '</tr>';
 
+    var period = models.length === 1 ? models[0].label + ' · ' : '';
+    var body = secHead('자동수집', period + '자동으로 들어온 매출')
+      + (autoBody ? autoBody + autoTot : '<tr><td colspan="' + span + '">자동수집 자료가 없습니다</td></tr>');
+    if (ledBody) body += secHead('직접 입력', period + '사람이 넣은 매출') + ledBody + ledTot;
     return '<table class="w5tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
 
