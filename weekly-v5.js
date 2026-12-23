@@ -429,6 +429,20 @@
     st.id = 'w5css';
     st.textContent = [
       '#weekly5Wrap .w5bar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}',
+      /* 기간 고르기 */
+      '#weekly5Wrap .w5pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}',
+      '#weekly5Wrap .w5pick button,#weekly5Wrap .w5pick select,#weekly5Wrap .w5pick input{font-family:inherit;height:42px;box-sizing:border-box}',
+      '#weekly5Wrap .w5mon{display:flex;align-items:center;border:1.5px solid #d8e0ec;border-radius:12px;background:#fff;overflow:hidden;margin-right:4px}',
+      '#weekly5Wrap .w5mon.on{border-color:#263d73}',
+      '#weekly5Wrap .w5mon button{border:0;background:transparent;width:42px;font-size:22px;font-weight:800;color:#263d73;cursor:pointer;padding:0;border-radius:0}',
+      '#weekly5Wrap .w5mon button:hover:not(:disabled){background:#eef2f9}',
+      '#weekly5Wrap .w5mon button:disabled{color:#c9d2e0;cursor:default}',
+      '#weekly5Wrap .w5mon select{border:0;background:transparent;font-size:16px;font-weight:900;color:#12203a;text-align:center;text-align-last:center;padding:0 4px;cursor:pointer;width:auto;min-width:112px;margin:0}',
+      '#weekly5Wrap .w5chip{border:1.5px solid #d8e0ec;background:#fff;color:#3f4d63;border-radius:999px;padding:0 16px;font-size:14px;font-weight:800;cursor:pointer}',
+      '#weekly5Wrap .w5chip:hover{background:#eef2f9}',
+      '#weekly5Wrap .w5chip.active{background:#263d73;border-color:#263d73;color:#fff}',
+      '#weekly5Wrap .w5dates{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;flex-basis:100%;font-size:14px;font-weight:700;color:#3f4d63}',
+      '#weekly5Wrap .w5dates input{width:auto;border:1.5px solid #d8e0ec;border-radius:10px;padding:0 10px;font-size:14px;font-weight:700;background:#fff;margin:0}',
       '#weekly5Wrap .w5side{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}',
       /* 핵심 카드 6개 — 대시보드·실적 탭 공통 */
       '#weekly5Wrap .w5kpis,#w5Sales .w5cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:0 0 16px}',
@@ -503,6 +517,15 @@
       '#w5Sales .w5pill.n{background:#eef0f4;color:#7a8698}',
       '#w5Sales .w5pill.on{background:#fff3e0;color:#a5670f}',
       '#w5Sales .w5cap2{font-size:11.5px;color:#6d7c93;line-height:1.75;margin:10px 0 0}',
+      /* 광고비 빈칸 알림 */
+      '#w5AdMiss .w5miss{margin:0 0 16px;padding:14px 16px;background:#fff7e6;border:1px solid #f3d9a4;border-radius:14px;color:#5c4310;font-size:13px;line-height:1.6}',
+      '#w5AdMiss .w5miss>b{display:block;font-size:14.5px;font-weight:900;margin-bottom:2px}',
+      '#w5AdMiss .w5missRow{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:8px}',
+      '#w5AdMiss .w5missRow>span{font-weight:800;min-width:92px}',
+      '#w5AdMiss button{border:1px solid #e0b861;background:#fff;color:#5c4310;border-radius:9px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer}',
+      '#w5AdMiss button.ok{border-style:dashed;font-weight:700}',
+      '#w5AdMiss .w5missLinks{margin-top:10px;font-size:12px}',
+      '#w5AdMiss a{color:#2f4bd0;font-weight:800;margin-right:12px}',
       /* 주차별 광고비 입력 표 */
       '#w5Sales .w5adspanel{margin:0 0 16px;padding:14px 16px;background:#fbfcfe;border:1px solid #e3eaf5;border-radius:14px}',
       '#w5Sales .w5adsHead{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:baseline;margin-bottom:10px}',
@@ -692,6 +715,90 @@
   }
   function pctOf(part, whole) { return whole > 0 ? (part / whole * 100).toFixed(1) + '%' : '—'; }
 
+  /* ── 광고비 빈칸 알림 ──────────────────────────────────
+     끝난 주차(구간 마지막 날이 지난 것)만 본다. 광고를 안 한 주는 0을 넣으면 사라진다.
+     · empty   = 입력값이 없음
+     · partial = 구간이 끝나기 전에 넣은 값(예: 22일까지의 금액) → 최종 금액인지 한 번 더 확인
+     입력한 날짜는 settings.adWeeksAt 에 남는다. 기록이 없는 예전 값은 기능을 넣은 날(AD_SINCE)에 입력한 것으로 본다. */
+  var AD_FROM = '2026-12', AD_SINCE = '2026-12-23';
+  function adStampOf(mk, b, cat) {
+    var at = null; try { at = state.settings.adWeeksAt; } catch (e) { at = null; }
+    var o = at && at[adKey(mk, b)];
+    return (o && o[cat]) || AD_SINCE;
+  }
+  function adStampSet(st, mk, b, cat, on) {
+    if (!st.settings.adWeeksAt || typeof st.settings.adWeeksAt !== 'object') st.settings.adWeeksAt = {};
+    var k = adKey(mk, b), o = st.settings.adWeeksAt[k] || (st.settings.adWeeksAt[k] = {});
+    if (on) o[cat] = ymdLocal(); else delete o[cat];
+    if (!Object.keys(o).length) delete st.settings.adWeeksAt[k];
+  }
+  function adMissing(src, today) {
+    var out = [];
+    monthKeys(src).forEach(function (mk) {
+      if (mk < AD_FROM || mk > today.slice(0, 7)) return;
+      var own = {};                                      // 직접 입력 주차 행에 광고비를 따로 적은 경우
+      (src.ledger || []).forEach(function (w) {
+        var c = catByCh(w.ch);
+        if (c && w.ads > 0 && ledgerMonth(w) === mk) own[ledgerBucketIdx(w) + '|' + c.key] = 1;
+      });
+      bucketSpans(mk).forEach(function (b) {
+        if (b.to >= today) return;
+        ADCAT.forEach(function (a) {
+          var v = adGet(mk, b.idx, a.key), it = { mk: mk, b: b.idx, from: b.from, to: b.to, cat: a.key, label: a.label, v: v };
+          if (v == null) { if (!own[b.idx + '|' + a.key]) { it.kind = 'empty'; out.push(it); } }
+          else if (v > 0 && adStampOf(mk, b.idx, a.key) <= b.to) { it.kind = 'partial'; out.push(it); }
+        });
+      });
+    });
+    return out;
+  }
+  function adMissHtml(list) {
+    if (!list.length) return '';
+    var g = {}, keys = [];
+    list.forEach(function (x) { var k = x.from + '~' + x.to; if (!g[k]) { g[k] = []; keys.push(k); } g[k].push(x); });
+    keys.sort().reverse();
+    var attr = function (x) { return ' data-mk="' + x.mk + '" data-b="' + x.b + '" data-cat="' + x.cat + '"'; };
+    var rows = keys.slice(0, 5).map(function (k) {
+      return '<div class="w5missRow"><span>' + mdShort(g[k][0].from) + ' ~ ' + mdShort(g[k][0].to) + '</span>'
+        + g[k].map(function (x) {
+          return x.kind === 'empty'
+            ? '<button type="button"' + attr(x) + ' onclick="w5AdGo(this)">' + x.label + ' 넣기</button>'
+            : '<button type="button"' + attr(x) + ' onclick="w5AdGo(this)">' + x.label + ' ' + won(x.v) + ' · 최종 금액으로 고치기</button>'
+              + '<button type="button" class="ok"' + attr(x) + ' onclick="w5AdOk(this)">' + x.label + ' 이대로 맞음</button>';
+        }).join('') + '</div>';
+    }).join('');
+    if (keys.length > 5) rows += '<div class="w5missRow">이전 주차 ' + (keys.length - 5) + '개 더 있음</div>';
+    return '<div class="w5miss"><b>광고비를 확인해 주세요</b>'
+      + '빠진 광고비만큼 총 광고비는 낮게, ROAS는 높게 보입니다. 광고를 안 한 주는 0을 넣으면 알림이 사라집니다.'
+      + rows
+      + '<div class="w5missLinks"><a href="https://ads.naver.com/" target="_blank" rel="noopener noreferrer">네이버 광고</a>'
+      + '<a href="https://advertising.coupang.com/" target="_blank" rel="noopener noreferrer">쿠팡 광고센터</a>'
+      + '<a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener noreferrer">메타 광고관리자(카페24 칸)</a></div></div>';
+  }
+  function renderAdMiss(src) {
+    var el = $('w5AdMiss'); if (!el) return;
+    var html = adMissHtml(adMissing(src, ymdLocal()));
+    if (el.getAttribute('data-h') !== html) { el.innerHTML = html; el.setAttribute('data-h', html); }
+  }
+  // 알림 버튼 → 매출·광고 실적 탭의 해당 칸으로 이동
+  window.w5AdGo = function (el) {
+    var mk = el.getAttribute('data-mk'), b = el.getAttribute('data-b'), cat = el.getAttribute('data-cat');
+    try { openTab('data'); } catch (e) { }
+    W5S.month = (mk === ymdLocal().slice(0, 7)) ? 'mtd' : mk;
+    w5SalesRender();
+    setTimeout(function () {
+      var i = document.querySelector('#w5AdsPanel input[data-mk="' + mk + '"][data-b="' + b + '"][data-cat="' + cat + '"]');
+      if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); i.select(); }
+    }, 150);
+  };
+  window.w5AdOk = function (el) {
+    var st = null; try { st = state; } catch (e) { st = null; }
+    if (!st || !st.settings) return;
+    adStampSet(st, el.getAttribute('data-mk'), el.getAttribute('data-b'), el.getAttribute('data-cat'), true);
+    try { persist(); } catch (e) { }
+    w5render();
+  };
+
   /* ── 카드 6개 집계 ────────────────────────────────────
      표와 카드가 같은 규칙을 쓰도록 월 모델의 구간에서 바로 합산한다.
      · 같은 구간에 일별 자료와 직접 입력 주차가 겹치면 그 구간의 일별 값을 빼고 직접 입력 값을 한 번만 쓴다.
@@ -747,41 +854,39 @@
     var adNaver = adOf('스마트스토어'), adCoupang = adOf('쿠팡'), adCafe = adOf('자사몰 일반') + adOf('태원빠 공구');
     var adsSub = '네이버 ' + won(adNaver) + ' · 쿠팡 ' + won(adCoupang) + ' · 카페24 ' + won(adCafe)
       + (ads > 0 ? ' · 매출 대비 ' + pctOf(ads, rev) : ' · 미입력');
+    // 광고비는 주차 합계로 입력하므로 날짜를 골라 볼 때는 나눠 계산하지 않는다(0원·미입력으로 보이지 않게 안내)
+    var noAds = !!opts.noAds && !(ads > 0);
+    if (noAds) adsSub = '주차별로 입력해서 월 단위로만 보여요';
     return kpi('총 매출', won(rev), totalSub, 'hl')
       + kpi('자사몰', won(self), (gonggu > 0 ? '공구 ' + won(gonggu) + ' 포함 · ' : '') + '비중 ' + pctOf(self, rev), '')
       + kpi('쿠팡', won(coupang), (coupangOrd ? comma(coupangOrd) + '건 · ' : '') + '비중 ' + pctOf(coupang, rev), '')
       + kpi('스마트스토어', won(smart), (smartOrd ? comma(smartOrd) + '건 · ' : '') + '비중 ' + pctOf(smart, rev), '')
-      + kpi('총 광고비', won(ads), adsSub, '')
-      + kpi('ROAS', ads > 0 ? (rev / ads).toFixed(2) + '배' : '—', ads > 0 ? '매출 ÷ 광고비' : '광고비 넣으면 바로 계산', '');
+      + kpi('총 광고비', noAds ? '—' : won(ads), adsSub, '')
+      + kpi('ROAS', ads > 0 ? (rev / ads).toFixed(2) + '배' : '—', ads > 0 ? '매출 ÷ 광고비' : (noAds ? '월 단위로 보면 나와요' : '광고비 넣으면 바로 계산'), '');
   }
 
   /* ── A: 경영 대시보드 패널 ──────────────────────────── */
   var W5 = { mode: 'mtd', month: '', from: '', to: '' };
 
   function shellHtml() {
-    return '<div class="section-title"><h2>주차별 매출 <span style="font-size:12px;color:#6d7c93;font-weight:700">매월 1일 스타트 · 기본 이번 달 1일~오늘</span></h2>'
-      + '<span id="w5RangeNote">—</span></div>'
+    return '<div class="section-title"><h2>주차별 매출</h2><span id="w5RangeNote">—</span></div>'
       + '<div class="panel" id="weekly5Wrap">'
-      + '<div class="w5bar">'
-      + ' <div class="seg" id="w5Mode">'
-      + '  <button type="button" data-m="mtd" onclick="w5SetMode(\'mtd\')">이번 달(1일~오늘)</button>'
-      + '  <button type="button" data-m="month" onclick="w5SetMode(\'month\')">월별</button>'
-      + '  <button type="button" data-m="all" onclick="w5SetMode(\'all\')">전체(9월~현재)</button>'
-      + '  <button type="button" data-m="custom" onclick="w5SetMode(\'custom\')">날짜 직접 지정</button>'
+      + '<div class="w5pick" id="w5Mode">'
+      + ' <div class="w5mon" id="w5MonthBar">'
+      + '  <button type="button" id="w5Prev" onclick="w5Step(-1)" aria-label="이전 달">‹</button>'
+      + '  <select id="w5Month" onchange="w5SetMonth(this.value)" aria-label="볼 달 고르기"></select>'
+      + '  <button type="button" id="w5Next" onclick="w5Step(1)" aria-label="다음 달">›</button>'
       + ' </div>'
-      + ' <div class="w5side" id="w5MonthBar"><label class="field">기준 월<select id="w5Month" onchange="w5SetMonth(this.value)"></select></label></div>'
-      + ' <div class="w5side" id="w5CustomBar" style="display:none">'
-      + '  <label class="field">시작일<input type="date" id="w5From" onchange="w5Run()"></label>'
-      + '  <label class="field">종료일<input type="date" id="w5To" onchange="w5Run()"></label>'
-      + '  <button class="btn primary" type="button" onclick="w5Run()">조회</button>'
-      + '  <div class="inlinebtns">'
-      + '   <button class="btn xs" type="button" onclick="w5Preset(\'last7\')">지난 7일</button>'
-      + '   <button class="btn xs" type="button" onclick="w5Preset(\'thisMonth\')">이번 달</button>'
-      + '   <button class="btn xs" type="button" onclick="w5Preset(\'prevMonth\')">지난 달</button>'
-      + '   <button class="btn xs" type="button" onclick="w5Preset(\'d1to7\')">1~7일</button>'
-      + '  </div>'
+      + ' <button type="button" class="w5chip" data-m="mtd" onclick="w5SetMode(\'mtd\')">이번 달</button>'
+      + ' <button type="button" class="w5chip" data-m="last7" onclick="w5SetMode(\'last7\')">최근 7일</button>'
+      + ' <button type="button" class="w5chip" data-m="all" onclick="w5SetMode(\'all\')">전체</button>'
+      + ' <button type="button" class="w5chip" data-m="custom" onclick="w5SetMode(\'custom\')">날짜 고르기</button>'
+      + ' <div class="w5dates" id="w5CustomBar" style="display:none">'
+      + '  <input type="date" id="w5From" onchange="w5Run()" aria-label="시작일"> <span>부터</span>'
+      + '  <input type="date" id="w5To" onchange="w5Run()" aria-label="종료일"> <span>까지</span>'
       + ' </div>'
       + '</div>'
+      + '<div id="w5AdMiss"></div>'
       + '<div class="w5kpis" id="w5Kpis"></div>'
       + '<div id="w5Chart"></div>'
       + '<div class="w5scroll" id="w5Table"></div>'
@@ -810,10 +915,13 @@
     var src = collect();
     var months = monthKeys(src).slice().sort().reverse();
     if (!W5.month || months.indexOf(W5.month) < 0) W5.month = months[0] || '';
-    var html = months.map(function (m) { return '<option value="' + m + '"' + (m === W5.month ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('');
+    var html = months.map(function (m) { return '<option value="' + m + '">' + monthLabel(m) + '</option>'; }).join('');
     if (!html) html = '<option value="">자료 없음</option>';
     if (sel.getAttribute('data-opt') !== html) { sel.innerHTML = html; sel.setAttribute('data-opt', html); }
     sel.value = W5.month;
+    var i = months.indexOf(W5.month);                    // 최신 달이 앞
+    if ($('w5Prev')) $('w5Prev').disabled = i < 0 || i >= months.length - 1;
+    if ($('w5Next')) $('w5Next').disabled = i <= 0;
   }
 
   /* 상단 안내문 — 지난달 말일·중복 설명 없이 자료 범위와 기준만 짧게 적는다 */
@@ -834,23 +942,23 @@
       var src = collect();
       noteText(src);
       fillMonthSelect();
+      renderAdMiss(src);
       var models, rangeNote = '';
 
-      if (W5.mode === 'custom') {
-        $('w5MonthBar').style.display = 'none';
-        $('w5CustomBar').style.display = '';
+      if (W5.mode === 'custom' || W5.mode === 'last7') {
+        $('w5CustomBar').style.display = (W5.mode === 'custom') ? '' : 'none';
+        if (W5.mode === 'last7') { W5.to = addDays(ymdLocal(), -1); W5.from = addDays(W5.to, -6); }
         renderCustom(src);
         paintMode();
         return;
       }
 
-      $('w5MonthBar').style.display = (W5.mode === 'month') ? '' : 'none';
       $('w5CustomBar').style.display = 'none';
 
       if (W5.mode === 'month') {
         var mk = W5.month || (monthKeys(src).slice().reverse()[0] || '');
         models = mk ? [monthModel(mk, src)] : [];
-        rangeNote = mk ? monthLabel(mk) + ' · 1~7 / 8~14 / 15~21 / 22~말일' : '자료 없음';
+        rangeNote = mk ? monthLabel(mk) + ' 1일 ~ ' + lastDayOf(+mk.slice(0, 4), +mk.slice(5, 7)) + '일' : '자료 없음';
       } else if (W5.mode === 'mtd') {
         /* 기본 보기 — 매월 1일부터 오늘까지만 (달력 기준 이번 달) */
         var tToday = ymdLocal();
@@ -858,11 +966,11 @@
         models = curMk ? [monthModel(curMk, src)] : [];
         var upTo = (src.today && src.today.slice(0, 7) === curMk) ? src.today : tToday;
         rangeNote = curMk
-          ? monthLabel(curMk) + ' 1일 ~ ' + (+upTo.slice(8, 10)) + '일' + (upTo === tToday ? ' (오늘)' : ' (자료 기준)') + ' · 매월 1일 스타트'
+          ? monthLabel(curMk) + ' 1일 ~ ' + (+upTo.slice(8, 10)) + '일' + (upTo === tToday ? ' (오늘)' : ' (자료 기준)')
           : '자료 없음';
       } else {
         models = monthKeys(src).map(function (k) { return monthModel(k, src); });
-        rangeNote = '2026년 9월 ~ ' + (src.today ? monthLabel(src.today.slice(0, 7)) : '현재') + ' · 전체 구간';
+        rangeNote = '2026년 9월 ~ ' + (src.today ? monthLabel(src.today.slice(0, 7)) : '현재');
       }
 
       var agg = periodAgg(models, src);
@@ -880,9 +988,13 @@
   }
 
   function paintMode() {
-    Array.prototype.forEach.call(document.querySelectorAll('#w5Mode button'), function (b) {
-      b.classList.toggle('active', b.getAttribute('data-m') === W5.mode);
+    Array.prototype.forEach.call(document.querySelectorAll('#w5Mode .w5chip'), function (b) {
+      var on = b.getAttribute('data-m') === W5.mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    var bar = $('w5MonthBar');
+    if (bar) bar.classList.toggle('on', W5.mode === 'mtd' || W5.mode === 'month');
   }
 
   function renderCustom(src) {
@@ -902,7 +1014,7 @@
     var a = aggRange(W5.from, W5.to, src);
     var aggC = { rev: a.tot.rev, ord: a.tot.ord, ads: Math.round(a.tot.ads), ch: {} };
     CH.forEach(function (c) { aggC.ch[c.key] = { rev: a.ch[c.key].rev, ord: a.ch[c.key].ord }; });
-    $('w5Kpis').innerHTML = sixCards(aggC, { period: rangeShort(W5.from, W5.to) });
+    $('w5Kpis').innerHTML = sixCards(aggC, { period: rangeShort(W5.from, W5.to), noAds: true });
 
     var max = 1;
     a.dayRows.forEach(function (r) { max = Math.max(max, r.rev); });
@@ -927,36 +1039,33 @@
     var tot = '<tr class="w5tot"><td colspan="2">합계</td>' + CH.map(function (c) { return '<td>' + won(a.ch[c.key].rev) + '</td>'; }).join('')
       + '<td>' + won(a.tot.rev) + '</td><td>' + comma(a.tot.ord) + '건</td><td>' + comma(a.tot.qty) + '개</td></tr>';
     $('w5Table').innerHTML = '<table class="w5tb"><thead>' + head + '</thead><tbody>' + rows + tot + '</tbody></table>';
-    $('w5RangeNote').textContent = W5.from + ' ~ ' + W5.to + ' · ' + a.days + '일 (일별 자료만)';
+    $('w5RangeNote').textContent = mdShort(W5.from) + ' ~ ' + mdShort(W5.to) + ' · ' + a.days + '일';
     var missing = a.days - a.coveredDays;
     $('w5Cap').innerHTML = '날짜 직접 지정은 <b>일별 자료</b>(' + (src.min || '-') + ' ~ ' + (src.max || '-') + ')만 합산합니다. 직접 입력의 주차 합계는 날짜로 쪼갤 수 없어 넣지 않았습니다.'
       + (missing > 0 ? '<br>조회 ' + a.days + '일 중 <b>' + missing + '일</b>은 일별 자료가 없습니다(—).' : '');
   }
 
   /* ── A 핸들러 ───────────────────────────────────────── */
-  window.w5SetMode = function (m) { W5.mode = (m === 'month' || m === 'custom') ? m : 'all'; w5render(); };
-  window.w5SetMonth = function (m) { W5.month = m || W5.month; w5render(); };
+  window.w5SetMode = function (m) {
+    W5.mode = ['mtd', 'all', 'last7', 'custom'].indexOf(m) >= 0 ? m : 'mtd';
+    if (W5.mode === 'mtd') W5.month = ymdLocal().slice(0, 7);
+    w5render();
+  };
+  window.w5SetMonth = function (m) {
+    if (!m) return;
+    W5.month = m;
+    W5.mode = (m === ymdLocal().slice(0, 7)) ? 'mtd' : 'month';
+    w5render();
+  };
+  // ‹ › : 한 달씩 이동
+  window.w5Step = function (n) {
+    var list = monthKeys(collect()).slice().sort(), i = list.indexOf(W5.month) + n;
+    if (i >= 0 && i < list.length) window.w5SetMonth(list[i]);
+  };
   window.w5Run = function () {
     var f = $('w5From') ? $('w5From').value : '', t = $('w5To') ? $('w5To').value : '';
-    if (!f || !t) return;
-    W5.from = f; W5.to = t; w5render();
-  };
-  window.w5Preset = function (kind) {
-    var src = collect();
-    var ref = src.today || ymd(new Date());
-    var d = parseYmd(ref) || new Date();
-    if (kind === 'last7') { W5.to = addDays(ref, -1); W5.from = addDays(W5.to, -6); }
-    if (kind === 'thisMonth') { W5.from = monthKeyOf(d.getUTCFullYear(), d.getUTCMonth() + 1) + '-01'; W5.to = ref; }
-    if (kind === 'prevMonth') {
-      var y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
-      m -= 1; if (m < 1) { m = 12; y -= 1; }
-      W5.from = monthKeyOf(y, m) + '-01'; W5.to = monthKeyOf(y, m) + '-' + pad2(lastDayOf(y, m));
-    }
-    if (kind === 'd1to7') {
-      var base = W5.month || monthKeyOf(d.getUTCFullYear(), d.getUTCMonth() + 1);
-      W5.from = base + '-01'; W5.to = base + '-07';
-    }
-    w5render();
+    if (!f || !t || f < '2020' || t < '2020') return;     // 연도를 입력하는 도중에는 기다린다
+    W5.mode = 'custom'; W5.from = f; W5.to = t; w5render();
   };
 
   /* ── B: 매출·광고 실적 탭 ───────────────────────────── */
@@ -1103,6 +1212,7 @@
     var o = st.settings.adWeeks[k] || (st.settings.adWeeks[k] = {});
     if (raw === '') delete o[cat]; else o[cat] = v;
     if (!Object.keys(o).length) delete st.settings.adWeeks[k];
+    adStampSet(st, mk, b, cat, raw !== '');
     try { persist(); } catch (e) { }
     try { el.blur(); } catch (e) { }
     w5SalesRender();
@@ -1167,5 +1277,5 @@
   setTimeout(all, 2000);
   setTimeout(all, 4000);
 
-  window.MOYRE_W5_DEBUG = { collect: collect, monthModel: monthModel, monthKeys: monthKeys, state: W5, sales: W5S };
+  window.MOYRE_W5_DEBUG = { adMissing: adMissing, adMissHtml: adMissHtml, collect: collect, monthModel: monthModel, monthKeys: monthKeys, state: W5, sales: W5S };
 })();
