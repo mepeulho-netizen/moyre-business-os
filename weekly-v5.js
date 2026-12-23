@@ -517,15 +517,10 @@
       '#w5Sales .w5pill.n{background:#eef0f4;color:#7a8698}',
       '#w5Sales .w5pill.on{background:#fff3e0;color:#a5670f}',
       '#w5Sales .w5cap2{font-size:11.5px;color:#6d7c93;line-height:1.75;margin:10px 0 0}',
-      /* 광고비 빈칸 알림 */
-      '#w5AdMiss .w5miss{margin:0 0 16px;padding:14px 16px;background:#fff7e6;border:1px solid #f3d9a4;border-radius:14px;color:#5c4310;font-size:13px;line-height:1.6}',
-      '#w5AdMiss .w5miss>b{display:block;font-size:14.5px;font-weight:900;margin-bottom:2px}',
-      '#w5AdMiss .w5missRow{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:8px}',
-      '#w5AdMiss .w5missRow>span{font-weight:800;min-width:92px}',
-      '#w5AdMiss button{border:1px solid #e0b861;background:#fff;color:#5c4310;border-radius:9px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer}',
-      '#w5AdMiss button.ok{border-style:dashed;font-weight:700}',
-      '#w5AdMiss .w5missLinks{margin-top:10px;font-size:12px}',
-      '#w5AdMiss a{color:#2f4bd0;font-weight:800;margin-right:12px}',
+      /* 광고비 빈칸 표시: 카드 안 한 줄 + 입력표의 해당 칸 */
+      '.w5missLn{display:block;margin:7px 0 0;padding:0;border:0;background:none;font:inherit;font-weight:800;color:#b4560b;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px}',
+      '#w5Sales .w5adIn.miss{border-color:#e08a3c;background:#fff8f0}',
+      '#w5Sales .w5adOk{display:block;margin:5px 0 0 auto;padding:0;border:0;background:none;font-size:11.5px;font-weight:800;color:#b4560b;cursor:pointer;text-decoration:underline}',
       /* 주차별 광고비 입력 표 */
       '#w5Sales .w5adspanel{margin:0 0 16px;padding:14px 16px;background:#fbfcfe;border:1px solid #e3eaf5;border-radius:14px}',
       '#w5Sales .w5adsHead{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:baseline;margin-bottom:10px}',
@@ -716,6 +711,7 @@
   function pctOf(part, whole) { return whole > 0 ? (part / whole * 100).toFixed(1) + '%' : '—'; }
 
   /* ── 광고비 빈칸 알림 ──────────────────────────────────
+     총 광고비 카드 안 한 줄과 입력표의 주황색 칸으로 보여 준다.
      끝난 주차(구간 마지막 날이 지난 것)만 본다. 광고를 안 한 주는 0을 넣으면 사라진다.
      · empty   = 입력값이 없음
      · partial = 구간이 끝나기 전에 넣은 값(예: 22일까지의 금액) → 최종 금액인지 한 번 더 확인
@@ -752,33 +748,18 @@
     });
     return out;
   }
-  function adMissHtml(list) {
-    if (!list.length) return '';
-    var g = {}, keys = [];
-    list.forEach(function (x) { var k = x.from + '~' + x.to; if (!g[k]) { g[k] = []; keys.push(k); } g[k].push(x); });
-    keys.sort().reverse();
-    var attr = function (x) { return ' data-mk="' + x.mk + '" data-b="' + x.b + '" data-cat="' + x.cat + '"'; };
-    var rows = keys.slice(0, 5).map(function (k) {
-      return '<div class="w5missRow"><span>' + mdShort(g[k][0].from) + ' ~ ' + mdShort(g[k][0].to) + '</span>'
-        + g[k].map(function (x) {
-          return x.kind === 'empty'
-            ? '<button type="button"' + attr(x) + ' onclick="w5AdGo(this)">' + x.label + ' 넣기</button>'
-            : '<button type="button"' + attr(x) + ' onclick="w5AdGo(this)">' + x.label + ' ' + won(x.v) + ' · 최종 금액으로 고치기</button>'
-              + '<button type="button" class="ok"' + attr(x) + ' onclick="w5AdOk(this)">' + x.label + ' 이대로 맞음</button>';
-        }).join('') + '</div>';
-    }).join('');
-    if (keys.length > 5) rows += '<div class="w5missRow">이전 주차 ' + (keys.length - 5) + '개 더 있음</div>';
-    return '<div class="w5miss"><b>광고비를 확인해 주세요</b>'
-      + '빠진 광고비만큼 총 광고비는 낮게, ROAS는 높게 보입니다. 광고를 안 한 주는 0을 넣으면 알림이 사라집니다.'
-      + rows
-      + '<div class="w5missLinks"><a href="https://ads.naver.com/" target="_blank" rel="noopener noreferrer">네이버 광고</a>'
-      + '<a href="https://advertising.coupang.com/" target="_blank" rel="noopener noreferrer">쿠팡 광고센터</a>'
-      + '<a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener noreferrer">메타 광고관리자(카페24 칸)</a></div></div>';
+  // 지금 보고 있는 달의 것만
+  function adMissFor(models, src) {
+    var on = {}; (models || []).forEach(function (m) { on[m.mk] = 1; });
+    return adMissing(src, ymdLocal()).filter(function (x) { return on[x.mk]; });
   }
-  function renderAdMiss(src) {
-    var el = $('w5AdMiss'); if (!el) return;
-    var html = adMissHtml(adMissing(src, ymdLocal()));
-    if (el.getAttribute('data-h') !== html) { el.innerHTML = html; el.setAttribute('data-h', html); }
+  // 총 광고비 카드에 붙는 한 줄. 누르면 입력표의 첫 빈칸으로 간다.
+  function adMissLine(list) {
+    if (!list.length) return '';
+    var x = list.filter(function (i) { return i.kind === 'empty'; }).pop() || list[list.length - 1];
+    var n = list.length, only = list.every(function (i) { return i.kind === 'partial'; });
+    return '<button type="button" class="w5missLn" data-mk="' + x.mk + '" data-b="' + x.b + '" data-cat="' + x.cat + '" onclick="w5AdGo(this)">'
+      + (only ? '최종 금액 확인 ' : '빈칸 ') + n + '개 · 입력하기</button>';
   }
   // 알림 버튼 → 매출·광고 실적 탭의 해당 칸으로 이동
   window.w5AdGo = function (el) {
@@ -797,6 +778,7 @@
     adStampSet(st, el.getAttribute('data-mk'), el.getAttribute('data-b'), el.getAttribute('data-cat'), true);
     try { persist(); } catch (e) { }
     w5render();
+    w5SalesRender();
   };
 
   /* ── 카드 6개 집계 ────────────────────────────────────
@@ -861,7 +843,7 @@
       + kpi('자사몰', won(self), (gonggu > 0 ? '공구 ' + won(gonggu) + ' 포함 · ' : '') + '비중 ' + pctOf(self, rev), '')
       + kpi('쿠팡', won(coupang), (coupangOrd ? comma(coupangOrd) + '건 · ' : '') + '비중 ' + pctOf(coupang, rev), '')
       + kpi('스마트스토어', won(smart), (smartOrd ? comma(smartOrd) + '건 · ' : '') + '비중 ' + pctOf(smart, rev), '')
-      + kpi('총 광고비', noAds ? '—' : won(ads), adsSub, '')
+      + kpi('총 광고비', noAds ? '—' : won(ads), adsSub + adMissLine(opts.miss || []), '')
       + kpi('ROAS', ads > 0 ? (rev / ads).toFixed(2) + '배' : '—', ads > 0 ? '매출 ÷ 광고비' : (noAds ? '월 단위로 보면 나와요' : '광고비 넣으면 바로 계산'), '');
   }
 
@@ -886,7 +868,6 @@
       + '  <input type="date" id="w5To" onchange="w5Run()" aria-label="종료일"> <span>까지</span>'
       + ' </div>'
       + '</div>'
-      + '<div id="w5AdMiss"></div>'
       + '<div class="w5kpis" id="w5Kpis"></div>'
       + '<div id="w5Chart"></div>'
       + '<div class="w5scroll" id="w5Table"></div>'
@@ -942,7 +923,6 @@
       var src = collect();
       noteText(src);
       fillMonthSelect();
-      renderAdMiss(src);
       var models, rangeNote = '';
 
       if (W5.mode === 'custom' || W5.mode === 'last7') {
@@ -974,7 +954,7 @@
       }
 
       var agg = periodAgg(models, src);
-      $('w5Kpis').innerHTML = sixCards(agg, { period: rangeShort(agg.from, agg.to) });
+      $('w5Kpis').innerHTML = sixCards(agg, { period: rangeShort(agg.from, agg.to), miss: adMissFor(models, src) });
       $('w5Chart').innerHTML = chartHtml(models);
       $('w5Table').innerHTML = tableHtml(models, { adInput: false, today: src.today });
       $('w5RangeNote').textContent = rangeNote;
@@ -1072,8 +1052,9 @@
   var W5S = { month: '', channel: '전체' };
 
   /* 주차별 광고비 입력 표 — 네이버 · 쿠팡 · 카페24 */
-  function adsPanelHtml(models) {
-    var rows = '';
+  function adsPanelHtml(models, miss) {
+    var rows = '', mm = {};
+    (miss || []).forEach(function (x) { mm[x.mk + '|' + x.b + '|' + x.cat] = x.kind; });
     // 광고비 입력 표도 최신 월·최신 주차가 맨 위
     models.slice().reverse().forEach(function (mo) {
       mo.buckets.slice().reverse().forEach(function (b) {
@@ -1081,10 +1062,12 @@
         ADCAT.forEach(function (a) {
           var v = adGet(mo.mk, b.idx, a.key);
           if (v != null) sum += v;
-          cells += '<td><input class="w5adIn" type="text" inputmode="numeric" autocomplete="off"'
+          var ms = mm[mo.mk + '|' + b.idx + '|' + a.key];
+          cells += '<td><input class="w5adIn' + (ms ? ' miss' : '') + '" type="text" inputmode="numeric" autocomplete="off"'
             + ' value="' + (v == null ? '' : comma(v)) + '" placeholder="0"'
             + ' data-mk="' + mo.mk + '" data-b="' + b.idx + '" data-cat="' + a.key + '"'
-            + ' onchange="w5AdSet(this)" aria-label="' + esc2(mo.label) + ' ' + (b.idx + 1) + '주차 ' + a.label + ' 광고비"></td>';
+            + ' onchange="w5AdSet(this)" aria-label="' + esc2(mo.label) + ' ' + (b.idx + 1) + '주차 ' + a.label + ' 광고비">'
+            + (ms === 'partial' ? '<button type="button" class="w5adOk" data-mk="' + mo.mk + '" data-b="' + b.idx + '" data-cat="' + a.key + '" onclick="w5AdOk(this)">최종 금액이면 누르기</button>' : '') + '</td>';
         });
         rows += '<tr><td><div class="w5lb">' + esc2(mo.short) + ' ' + (b.idx + 1) + '주차</div>'
           + '<span class="w5sub">' + b.from.slice(5).replace('-', '/') + ' ~ ' + b.to.slice(5).replace('-', '/') + '</span></td>'
@@ -1092,7 +1075,7 @@
       });
     });
     return '<div class="w5adsHead"><b>주차별 광고비 직접 입력</b>'
-      + '<span>네이버 · 쿠팡 · 카페24 광고비를 주차별로 넣으면 합계가 그 주차의 광고비가 되고, 총 광고비·ROAS에 바로 반영됩니다. 입력하면 자동 저장됩니다.</span></div>'
+      + '<span>네이버 · 쿠팡 · 카페24 광고비를 주차별로 넣으면 합계가 그 주차의 광고비가 되고, 총 광고비·ROAS에 바로 반영됩니다. 입력하면 자동 저장됩니다. 주황색 칸은 아직 비어 있는 곳이고, 광고를 안 했으면 0을 넣으세요.</span></div>'
       + '<div class="w5adswrap"><table class="w5adstb"><thead><tr><th>주차</th><th>네이버</th><th>쿠팡</th><th>카페24</th><th>합계</th></tr></thead><tbody>'
       + rows + '</tbody></table></div>';
   }
@@ -1178,8 +1161,8 @@
 
       var chFilter = W5S.channel;
       var agg = periodAgg(models, src);
-      if ($('w5AdsPanel')) $('w5AdsPanel').innerHTML = adsPanelHtml(models);
-      $('w5sCards').innerHTML = sixCards(agg, { period: rangeShort(agg.from, agg.to) });
+      if ($('w5AdsPanel')) $('w5AdsPanel').innerHTML = adsPanelHtml(models, adMissFor(models, src));
+      $('w5sCards').innerHTML = sixCards(agg, { period: rangeShort(agg.from, agg.to), miss: adMissFor(models, src) });
 
       $('w5sTable').innerHTML = tableHtml(models, { adInput: true, channelFilter: chFilter, today: src.today });
       $('w5sNote').textContent = W5S.channel === '전체' ? '' : W5S.channel + '만 표시';
@@ -1277,5 +1260,5 @@
   setTimeout(all, 2000);
   setTimeout(all, 4000);
 
-  window.MOYRE_W5_DEBUG = { adMissing: adMissing, adMissHtml: adMissHtml, collect: collect, monthModel: monthModel, monthKeys: monthKeys, state: W5, sales: W5S };
+  window.MOYRE_W5_DEBUG = { adMissing: adMissing, collect: collect, monthModel: monthModel, monthKeys: monthKeys, state: W5, sales: W5S };
 })();
