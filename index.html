@@ -456,15 +456,20 @@ function renderHourly(){
   :'<div>이 기간에는 아직 판매 기록이 없습니다. 오늘 주문이 들어오면 시간대 막대가 채워집니다.</div>';
 }
 /* ── 1개·2개·3개·세트 중 무엇이 팔렸나 (위 오늘/어제/7일 버튼을 따라간다) ──
-   상품명·옵션명에 적힌 말로만 나눈다. 적혀 있지 않으면 추측하지 않고 '구분 안 됨'으로 센다. */
+   옵션명이 있으면 옵션명으로, 없으면 상품명으로 나눈다. 세트 = 텍스처라이저+트리트먼트처럼 섞인 구성.
+   '듀오(2개) SET'처럼 같은 상품 여러 개는 개수 칸으로 센다. 옵션도 개수도 없는 상품은 1개짜리다(2026-12-29 개당 결제금액으로 확인). */
 const BUNDLES=['1개','2개','3개','세트'];
 let bundleSel=null;
 function bundleOf(label){
- const s=String(label||'');
- if(/세트|\bSET\b/i.test(s)||(/텍스처|텍스쳐/.test(s)&&/트리트먼트/.test(s)))return '세트';
- const m=s.match(/(\d+)\s*개(?![당월])/);
- const n=m?Number(m[1]):(/2\s*\+\s*1/.test(s)?3:/1\s*\+\s*1/.test(s)?2:/단품/.test(s)?1:0);
- return n>=1&&n<=3?n+'개':(n>3?'4개 이상':'구분 안 됨');
+ const s=String(label||''),cut=s.indexOf(' / '),opt=cut<0?'':s.slice(cut+3),t=opt||s;
+ const mixed=x=>/텍스처|텍스쳐/.test(x)&&/트리트먼트/.test(x);
+ if(/B2B/i.test(s))return '미용실 B2B';
+ if(mixed(t)||/\d\s*세트/.test(opt))return '세트';
+ const m=t.match(/(\d+)\s*개(?![당월])/);
+ const n=m?Number(m[1]):(/2\s*\+\s*1/.test(t)?3:/1\s*\+\s*1/.test(t)?2:/단품/.test(t)?1:0);
+ if(n)return n<=3?n+'개':'4개 이상';
+ if(/세트|\bSET\b/i.test(t))return '세트';
+ return !opt&&/텍스처|텍스쳐|트리트먼트/.test(s)?'1개':'구분 안 됨';
 }
 function bundleSum(d){
  const out={};
