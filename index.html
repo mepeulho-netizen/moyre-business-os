@@ -65,13 +65,13 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
 .tag.so{background:#ffe3e3;color:#a40000}.tag.lo{background:#fff4d6;color:#8a6d00}.tag.ok{background:#e3f7ea;color:#0a6b33}
 .stocklist{font-size:12.5px;color:#6b7a92;margin:6px 0 0;padding-left:16px}
 /* 1개·2개·3개·세트 판매 */
-.bgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.bgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
 .bcard{background:#f7f9fd;color:#4b5b76;border:2px solid #e6ecf6;border-radius:12px;padding:12px 8px;text-align:center;min-width:0}
 .bcard.on{border-color:#12203a;background:#fff}
 .bcard span{display:block;font-size:14px;font-weight:800}
 .bcard b{display:block;font-size:26px;font-weight:900;color:#12203a;line-height:1.3}
 .bcard b small{font-size:14px;margin-left:2px}
-@media(max-width:520px){.bgrid{gap:6px}.bcard{padding:10px 4px}.bcard b{font-size:21px}}
+@media(max-width:520px){.bgrid{gap:5px}.bcard{padding:10px 1px}.bcard b{font-size:15px;line-height:1.6;white-space:nowrap}.bcard b small{font-size:10px;margin-left:1px}}
 /* 시간대별 통합 판매 */
 .hctl{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:10px 0 8px}
 .hseg{display:flex;background:#eef2f9;border-radius:11px;padding:3px;gap:3px}
@@ -458,12 +458,13 @@ function renderHourly(){
 /* ── 1개·2개·3개·세트 중 무엇이 팔렸나 (위 오늘/어제/7일 버튼을 따라간다) ──
    옵션명이 있으면 옵션명으로, 없으면 상품명으로 나눈다. 세트 = 텍스처라이저+트리트먼트처럼 섞인 구성.
    '듀오(2개) SET'처럼 같은 상품 여러 개는 개수 칸으로 센다. 옵션도 개수도 없는 상품은 1개짜리다(2026-12-29 개당 결제금액으로 확인). */
-const BUNDLES=['1개','2개','3개','세트'];
+const BUNDLES=['1개','2개','3개','세트','B2B'];
+const bundleUnit=k=>k==='B2B'?'개':'건'; // B2B는 한 번에 여러 병씩 나가서 병 수로 보여 준다
 let bundleSel=null;
 function bundleOf(label){
  const s=String(label||''),cut=s.indexOf(' / '),opt=cut<0?'':s.slice(cut+3),t=opt||s;
  const mixed=x=>/텍스처|텍스쳐/.test(x)&&/트리트먼트/.test(x);
- if(/B2B/i.test(s))return '미용실 B2B';
+ if(/B2B/i.test(s))return 'B2B';
  if(mixed(t)||/\d\s*세트/.test(opt))return '세트';
  const m=t.match(/(\d+)\s*개(?![당월])/);
  const n=m?Number(m[1]):(/2\s*\+\s*1/.test(t)?3:/1\s*\+\s*1/.test(t)?2:/단품/.test(t)?1:0);
@@ -491,8 +492,8 @@ function bundleSum(d){
 function renderBundles(){
  const box=$('bundleCards'),detail=$('bundleDetail');if(!box)return;
  const sum=bundleSum(chSnap);
- box.innerHTML=BUNDLES.map(k=>'<button type="button" class="bcard'+(k===bundleSel?' on':'')+'" data-b="'+k+'" aria-pressed="'+(k===bundleSel)+'"><span>'+k+'</span><b>'+won(sum[k]?sum[k].qty:0)+'<small>건</small></b></button>').join('');
- const line=(k,e)=>'<div><b>'+k+'</b></div>'+HOURLY_CH.map(kv=>'<span class="hch"><i style="background:'+chColor(kv[0])+'"></i>'+kv[1]+' <b>'+(e.ch[kv[0]]?won(e.ch[kv[0]])+'건':'—')+'</b></span>').join('');
+ box.innerHTML=BUNDLES.map(k=>'<button type="button" class="bcard'+(k===bundleSel?' on':'')+'" data-b="'+k+'" aria-pressed="'+(k===bundleSel)+'"><span>'+k+'</span><b>'+won(sum[k]?sum[k].qty:0)+'<small>'+bundleUnit(k)+'</small></b></button>').join('');
+ const line=(k,e)=>'<div><b>'+k+'</b></div>'+HOURLY_CH.map(kv=>'<span class="hch"><i style="background:'+chColor(kv[0])+'"></i>'+kv[1]+' <b>'+(e.ch[kv[0]]?won(e.ch[kv[0]])+bundleUnit(k):'—')+'</b></span>').join('');
  const rest=Object.keys(sum).filter(k=>BUNDLES.indexOf(k)<0).map(k=>k+' '+won(sum[k].qty)+'건('+HOURLY_CH.filter(kv=>sum[k].ch[kv[0]]).map(kv=>kv[1]+' '+won(sum[k].ch[kv[0]])).join(' · ')+')').join(', ');
  const html=(bundleSel?line(bundleSel,sum[bundleSel]||{ch:{}}):'')+(rest?'<span class="basis" style="margin:0">'+rest+'</span>':'');
  detail.innerHTML=html;detail.style.display=html?'':'none';
