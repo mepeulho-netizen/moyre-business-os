@@ -64,6 +64,14 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
 .stockline .tag{display:inline-block;border-radius:6px;padding:2px 7px;font-weight:800;margin-right:6px}
 .tag.so{background:#ffe3e3;color:#a40000}.tag.lo{background:#fff4d6;color:#8a6d00}.tag.ok{background:#e3f7ea;color:#0a6b33}
 .stocklist{font-size:12.5px;color:#6b7a92;margin:6px 0 0;padding-left:16px}
+/* 1개·2개·3개·세트 판매 */
+.bgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.bcard{background:#f7f9fd;color:#4b5b76;border:2px solid #e6ecf6;border-radius:12px;padding:12px 8px;text-align:center;min-width:0}
+.bcard.on{border-color:#12203a;background:#fff}
+.bcard span{display:block;font-size:14px;font-weight:800}
+.bcard b{display:block;font-size:26px;font-weight:900;color:#12203a;line-height:1.3}
+.bcard b small{font-size:14px;margin-left:2px}
+@media(max-width:520px){.bgrid{gap:6px}.bcard{padding:10px 4px}.bcard b{font-size:21px}}
 /* 시간대별 통합 판매 */
 .hctl{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:10px 0 8px}
 .hseg{display:flex;background:#eef2f9;border-radius:11px;padding:3px;gap:3px}
@@ -123,6 +131,8 @@ table.tb.left2 th:nth-child(2),table.tb.left2 td:nth-child(2){text-align:left}
      <div class="hgrid" id="hourlyChart"></div>
      <div class="hdetail" id="hourlyDetail"></div>
      <div class="hlegend"><span><i style="background:#7b61ff"></i>자사몰</span><span><i style="background:#e5542b"></i>쿠팡</span><span><i style="background:#03c75a"></i>스마트스토어</span><span style="color:#8b97ab">막대를 누르면 그 시간대 채널별 내역이 나옵니다</span></div>
+     <div class="bgrid" id="bundleCards"></div>
+     <div class="hdetail" id="bundleDetail"></div>
    </div>
    <div class="panel" id="ydayPanel">
      <h3>전날(어제) 매출 <span class="pill" id="ydayPill">-</span></h3>
@@ -403,6 +413,7 @@ let hourlyPeriod='today',hourlyMetric='revenue',hourlySel=null;
 function hourlyFmt(v){return hourlyMetric==='revenue'?man(v)+'원':won(v)+'건'}
 function hourlyBox(){const H=(chSnap&&chSnap.hourly)||{};return H[hourlyPeriod]||null}
 function renderHourly(){
+ renderBundles();
  const chart=$('hourlyChart');if(!chart)return;
  const pp=$('hourlyPeriods'),mp=$('hourlyMetrics');
  if(pp)Array.prototype.forEach.call(pp.children,b=>b.classList.toggle('on',b.dataset.p===hourlyPeriod));
@@ -444,7 +455,46 @@ function renderHourly(){
   '<span class="hpeak">피크 '+Number(peak.h)+'시 · '+hourlyFmt(val(peak))+'</span>'
   :'<div>이 기간에는 아직 판매 기록이 없습니다. 오늘 주문이 들어오면 시간대 막대가 채워집니다.</div>';
 }
+/* ── 1개·2개·3개·세트 중 무엇이 팔렸나 (위 오늘/어제/7일 버튼을 따라간다) ──
+   상품명·옵션명에 적힌 말로만 나눈다. 적혀 있지 않으면 추측하지 않고 '구분 안 됨'으로 센다. */
+const BUNDLES=['1개','2개','3개','세트'];
+let bundleSel=null;
+function bundleOf(label){
+ const s=String(label||'');
+ if(/세트|\bSET\b/i.test(s)||(/텍스처|텍스쳐/.test(s)&&/트리트먼트/.test(s)))return '세트';
+ const m=s.match(/(\d+)\s*개(?![당월])/);
+ const n=m?Number(m[1]):(/2\s*\+\s*1/.test(s)?3:/1\s*\+\s*1/.test(s)?2:/단품/.test(s)?1:0);
+ return n>=1&&n<=3?n+'개':(n>3?'4개 이상':'구분 안 됨');
+}
+function bundleSum(d){
+ const out={};
+ if(!d)return out;
+ const y=d.ydayDate||shiftDate(d.today,-1),from=hourlyPeriod==='today'?d.today:(hourlyPeriod==='yday'?y:(d.d7From||shiftDate(d.today,-7))),to=hourlyPeriod==='today'?d.today:y;
+ (d.channels||[]).forEach(c=>{
+  const pd=c.prodDays||{};
+  Object.keys(pd).forEach(x=>{
+   if(x<from||x>to)return;
+   (pd[x]||[]).forEach(r=>{
+    const q=Number(r.qty)||0;if(!q)return;
+    const k=bundleOf(r.name),e=out[k]||(out[k]={qty:0,ch:{}});
+    e.qty+=q;e.ch[c.key]=(e.ch[c.key]||0)+q;
+   });
+  });
+ });
+ return out;
+}
+function renderBundles(){
+ const box=$('bundleCards'),detail=$('bundleDetail');if(!box)return;
+ const sum=bundleSum(chSnap);
+ box.innerHTML=BUNDLES.map(k=>'<button type="button" class="bcard'+(k===bundleSel?' on':'')+'" data-b="'+k+'" aria-pressed="'+(k===bundleSel)+'"><span>'+k+'</span><b>'+won(sum[k]?sum[k].qty:0)+'<small>건</small></b></button>').join('');
+ const line=(k,e)=>'<div><b>'+k+'</b></div>'+HOURLY_CH.map(kv=>'<span class="hch"><i style="background:'+chColor(kv[0])+'"></i>'+kv[1]+' <b>'+(e.ch[kv[0]]?won(e.ch[kv[0]])+'건':'—')+'</b></span>').join('');
+ const rest=Object.keys(sum).filter(k=>BUNDLES.indexOf(k)<0).map(k=>k+' '+won(sum[k].qty)+'건('+HOURLY_CH.filter(kv=>sum[k].ch[kv[0]]).map(kv=>kv[1]+' '+won(sum[k].ch[kv[0]])).join(' · ')+')').join(', ');
+ const html=(bundleSel?line(bundleSel,sum[bundleSel]||{ch:{}}):'')+(rest?'<span class="basis" style="margin:0">'+rest+'</span>':'');
+ detail.innerHTML=html;detail.style.display=html?'':'none';
+}
 function bindHourly(){
+ const bc=$('bundleCards');
+ if(bc)bc.onclick=e=>{const b=e.target.closest('.bcard');if(!b)return;bundleSel=bundleSel===b.dataset.b?null:b.dataset.b;renderBundles()};
  const pp=$('hourlyPeriods'),mp=$('hourlyMetrics'),chart=$('hourlyChart');
  if(pp)pp.onclick=e=>{const b=e.target.closest('button');if(!b)return;hourlyPeriod=b.dataset.p;hourlySel=null;renderHourly()};
  if(mp)mp.onclick=e=>{const b=e.target.closest('button');if(!b)return;hourlyMetric=b.dataset.m;renderHourly()};
